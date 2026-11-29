@@ -57,3 +57,6 @@ console.log('paperTrade orders tests passed');
   const st = P.blank(); st.closed = [{ rs: 500, exitTs: now - 60000 }, { rs: -200, exitTs: now - 120000 }, { rs: 900, exitTs: yest }];
   const d = P.dayStats(st, now, -50); assert.strictEqual(d.n, 2); assert.strictEqual(d.net, 300); assert.strictEqual(d.combined, 250); assert.strictEqual(d.wins, 1);
   const d2 = P.dayStats(st, now + 86400000, null); assert.strictEqual(d2.n, 0); assert.strictEqual(d2.combined, 0); console.log('dayStats ok'); }
+{ const P = require('../public/js/paper-trade.js'); const sun = Date.UTC(2026, 10, 29, 9, 30), mon = Date.UTC(2026, 10, 30, 9, 30);
+  assert.strictEqual(P.tradingDay(sun), false); assert.strictEqual(P.tradingDay(mon), true);
+  assert.strictEqual(P.marketLive({ entryWindow: { status: 'caution' } }, sun), false); assert.strictEqual(P.marketLive({ entryWindow: { status: 'caution' } }, mon), true); console.log('tradingDay ok'); }

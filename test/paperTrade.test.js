@@ -30,7 +30,7 @@ assert.ok(Math.abs(S.pf - (5850 / 650)) < 1e-9);
 P.openTrade(st, { side: 'BUY', price: 100, lots: 1, now: 9 });
 assert.strictEqual(P.squareOffAll(st, 110, 10), 1); assert.strictEqual(st.open.length, 0);
 // market-live gate
-assert.strictEqual(P.marketLive({ entryWindow: { status: 'trade' } }), true);
+assert.strictEqual(P.marketLive({ entryWindow: { status: 'trade' } }, Date.UTC(2026, 10, 30, 5, 0)), true);
 assert.strictEqual(P.marketLive({ entryWindow: { status: 'pre' } }), false);
 assert.strictEqual(P.marketLive({}), false);
 // max open trades

@@ -237,7 +237,14 @@
     return any || !st.open.length ? s : null;
   }
   // can a new trade be placed now? (live market only)
-  function marketLive(s) { var w = s && s.entryWindow && s.entryWindow.status; return w === 'volatile' || w === 'trade' || w === 'caution' || w === 'theta'; }
+  // The server's entryWindow looks only at the clock, so on a Sat/Sun/NSE holiday at 14:59 it still says 'caution'. Day check added here (display/paper only; server untouched).
+  function tradingDay(now) {
+    var ist = new Date((now || Date.now()) + 19800000), dow = ist.getUTCDay();
+    if (dow === 0 || dow === 6) return false;
+    try { if (typeof NSE_HOLIDAYS_2026 !== 'undefined' && NSE_HOLIDAYS_2026 && NSE_HOLIDAYS_2026.has && NSE_HOLIDAYS_2026.has(ist.toISOString().slice(0, 10))) return false; } catch (e) {}
+    return true;
+  }
+  function marketLive(s, now) { var w = s && s.entryWindow && s.entryWindow.status; return tradingDay(now) && (w === 'volatile' || w === 'trade' || w === 'caution' || w === 'theta'); }
 
   // ---- storage ----
   var mem = null;
@@ -282,7 +289,7 @@
   }
   function oiCell(oi, ch) { return '<div style="font-weight:600;">' + (oi > 0 ? fmtOI(oi) : '--') + '</div>' + (ch === null || ch === undefined ? '' : '<div style="font-size:11px;color:' + col(ch) + ';">' + fmtCh(ch) + '</div>'); }
   function rowsHtml() {
-    if (!chain || !chain.rows || !chain.rows.length) return '<div style="padding:14px;font-size:12px;color:var(--amber);">Option chain abhi nahi aayi — thodi der mein dobara dekho.</div>';
+    if (!chain || !chain.rows || !chain.rows.length) return '<div style="padding:14px;font-size:12px;color:var(--amber);">' + (marketLive(lastS) ? 'Option chain abhi nahi aayi — thodi der mein dobara dekho.' : 'Market band hai — option chain agle trading din 09:15 se aayegi.') + '</div>';
     var spot = n(chain.spot) || lastPrice || 0, q = String(search || '').replace(/[^0-9]/g, ''), h = [], placed = false, any = false;
     chain.rows.forEach(function (r) {
       if (q && String(r.k).indexOf(q) < 0) return;
@@ -504,7 +511,7 @@
       redrawIfIdle();
     } catch (e) { try { console.warn('[PaperTrade]', e && e.message); } catch (_) {} }
   }
-  var api = { dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
+  var api = { tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PaperTrade = api;
 })(typeof window !== 'undefined' ? window : this);
