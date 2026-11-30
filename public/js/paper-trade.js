@@ -25,6 +25,15 @@
   function marginUsed(st) { var s = 0; st.open.forEach(function (t) { s += t.margin || 0; }); return s; }
   // ctx: a number (index price, old style) or { nifty, chain }. Option trades are marked at their contract's live premium, else the last one seen.
   function asCtx(c) { return c !== null && typeof c === 'object' ? c : { nifty: n(c), chain: null }; }
+  // A premium that breaks basic option logic is a stale/bad quote: CE must not exceed the CE of the next-lower strike, PE must not exceed the PE of the next-higher strike
+  // (or sit below intrinsic). Flagged "?" on screen only; nothing is removed or changed.
+  function suspect(rows, i, spot) {
+    var r = rows[i], out = { ce: false, pe: false };
+    if (!r) return out;
+    if (r.ce > 0) { var lo = rows[i - 1]; if (lo && lo.ce > 0 && r.ce > lo.ce + 2) out.ce = true; if (spot > 0 && r.ce < spot - r.k - 3) out.ce = true; }
+    if (r.pe > 0) { var hi = rows[i + 1]; if (hi && hi.pe > 0 && r.pe > hi.pe + 2) out.pe = true; if (spot > 0 && r.pe < r.k - spot - 3) out.pe = true; }
+    return out;
+  }
   function premFor(chain, opt, k, exp) {
     if (!chain || !Array.isArray(chain.rows)) return null;
     if (exp && chain.expiry && exp !== chain.expiry) return null;   // the chain shows another expiry now: this contract is not in it
@@ -291,16 +300,17 @@
   function rowsHtml() {
     if (!chain || !chain.rows || !chain.rows.length) return '<div style="padding:14px;font-size:12px;color:var(--amber);">' + (marketLive(lastS) ? 'Option chain abhi nahi aayi — thodi der mein dobara dekho.' : 'Market band hai — option chain agle trading din 09:15 se aayegi.') + '</div>';
     var spot = n(chain.spot) || lastPrice || 0, q = String(search || '').replace(/[^0-9]/g, ''), h = [], placed = false, any = false;
-    chain.rows.forEach(function (r) {
+    chain.rows.forEach(function (r, ri) {
+      var sus = suspect(chain.rows, ri, spot);
       if (q && String(r.k).indexOf(q) < 0) return;
       any = true;
       if (!placed && !q && r.k > spot) { h.push('<div class="ptx-atm" id="pt-atm"><span>' + (spot > 0 ? spot.toFixed(2) : '--') + '</span></div>'); placed = true; }
       var ci = r.k < spot, pi = r.k > spot;
       h.push('<div class="ptx-row">' +
         '<div class="' + (ci ? 'ptx-ci' : '') + '" data-pt-pick="CE:' + r.k + '">' + oiCell(r.ceOi, r.ceOiCh) + '</div>' +
-        '<div class="' + (ci ? 'ptx-ci' : '') + '" data-pt-pick="CE:' + r.k + '"><b>' + (r.ce > 0 ? r.ce.toFixed(2) : '--') + '</b></div>' +
+        '<div class="' + (ci ? 'ptx-ci' : '') + '" data-pt-pick="CE:' + r.k + '"><b' + (sus.ce ? ' style="opacity:.45" title="Shak: bekaar/stale quote"' : '') + '>' + (r.ce > 0 ? r.ce.toFixed(2) + (sus.ce ? ' ?' : '') : '--') + '</b></div>' +
         '<div class="ptx-k">' + r.k.toLocaleString('en-IN') + '</div>' +
-        '<div class="' + (pi ? 'ptx-pi' : '') + '" data-pt-pick="PE:' + r.k + '"><b>' + (r.pe > 0 ? r.pe.toFixed(2) : '--') + '</b></div>' +
+        '<div class="' + (pi ? 'ptx-pi' : '') + '" data-pt-pick="PE:' + r.k + '"><b' + (sus.pe ? ' style="opacity:.45" title="Shak: bekaar/stale quote"' : '') + '>' + (r.pe > 0 ? r.pe.toFixed(2) + (sus.pe ? ' ?' : '') : '--') + '</b></div>' +
         '<div class="' + (pi ? 'ptx-pi' : '') + '" data-pt-pick="PE:' + r.k + '">' + oiCell(r.peOi, r.peOiCh) + '</div></div>');
     });
     if (!placed && !q && any) h.push('<div class="ptx-atm" id="pt-atm"><span>' + (spot > 0 ? spot.toFixed(2) : '--') + '</span></div>');
@@ -511,7 +521,7 @@
       redrawIfIdle();
     } catch (e) { try { console.warn('[PaperTrade]', e && e.message); } catch (_) {} }
   }
-  var api = { tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
+  var api = { suspect: suspect, tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PaperTrade = api;
 })(typeof window !== 'undefined' ? window : this);

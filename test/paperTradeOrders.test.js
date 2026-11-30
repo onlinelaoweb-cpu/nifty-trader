@@ -60,3 +60,7 @@ console.log('paperTrade orders tests passed');
 { const P = require('../public/js/paper-trade.js'); const sun = Date.UTC(2026, 10, 29, 9, 30), mon = Date.UTC(2026, 10, 30, 9, 30);
   assert.strictEqual(P.tradingDay(sun), false); assert.strictEqual(P.tradingDay(mon), true);
   assert.strictEqual(P.marketLive({ entryWindow: { status: 'caution' } }, sun), false); assert.strictEqual(P.marketLive({ entryWindow: { status: 'caution' } }, mon), true); console.log('tradingDay ok'); }
+{ const P = require('../public/js/paper-trade.js');
+  const rows = [{ k: 26600, ce: 2.9, pe: 786.05 }, { k: 26650, ce: 2.55, pe: 1063.35 }, { k: 26700, ce: 2.25, pe: 868.9 }];
+  assert.strictEqual(P.suspect(rows, 1, 25812).pe, true); assert.strictEqual(P.suspect(rows, 0, 25812).pe, false); assert.strictEqual(P.suspect(rows, 2, 25812).pe, true);   // 868.9 is below intrinsic (888) too
+  assert.strictEqual(P.suspect(rows, 1, 25812).ce, false); console.log('suspect ok'); }
