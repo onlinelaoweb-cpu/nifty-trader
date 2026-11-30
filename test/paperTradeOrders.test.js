@@ -64,3 +64,16 @@ console.log('paperTrade orders tests passed');
   const rows = [{ k: 26600, ce: 2.9, pe: 786.05 }, { k: 26650, ce: 2.55, pe: 1063.35 }, { k: 26700, ce: 2.25, pe: 868.9 }];
   assert.strictEqual(P.suspect(rows, 1, 25812).pe, true); assert.strictEqual(P.suspect(rows, 0, 25812).pe, false); assert.strictEqual(P.suspect(rows, 2, 25812).pe, true);   // 868.9 is below intrinsic (888) too
   assert.strictEqual(P.suspect(rows, 1, 25812).ce, false); console.log('suspect ok'); }
+{ const P = require('../public/js/paper-trade.js');
+  // synthetic chain priced at a flat 16% vol, 3 days out; spot 25800
+  const now = Date.UTC(2026, 11, 1, 4, 0), exp = '2026-12-04';
+  const T = (Date.UTC(2026, 11, 4, 15, 30) - 19800000 - now) / 31536000000;
+  const tg = require('../public/js/tools-live.js'); const rows = [];
+  for (let k = 25500; k <= 26100; k += 50) rows.push({ k, ce: tg.price(25800, k, T, 0.16, true), pe: tg.price(25800, k, T, 0.16, false) });
+  const ch = { ok: true, spot: 25800, atm: 25800, expiry: exp, rows };
+  let g = P.strikeGuide(ch, 'CE', 25900, now); assert.ok(g && g.tag === 'FAIR' && Math.abs(g.ratio - 1) < 0.02, 'fair');
+  ch.rows.find(r => r.k === 25900).ce *= 1.4; g = P.strikeGuide(ch, 'CE', 25900, now); assert.strictEqual(g.tag, 'MEHENGA');
+  ch.rows.find(r => r.k === 25950).ce *= 0.6; g = P.strikeGuide(ch, 'CE', 25950, now); assert.strictEqual(g.tag, 'SASTA');
+  assert.ok(g.be > 25950 && g.movePct > 0 && g.thetaDay < 0 && g.itm > 0 && g.itm < 100);
+  assert.strictEqual(P.strikeGuide(ch, 'CE', 99999, now), null); assert.strictEqual(P.strikeGuide(null, 'CE', 25900, now), null);
+  console.log('strikeGuide ok'); }

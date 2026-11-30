@@ -34,6 +34,40 @@
     if (r.pe > 0) { var hi = rows[i + 1]; if (hi && hi.pe > 0 && r.pe > hi.pe + 2) out.pe = true; if (spot > 0 && r.pe < r.k - spot - 3) out.pe = true; }
     return out;
   }
+  // ── Strike Guide: premium vs Black-Scholes fair value at the chain's own ATM implied volatility (flat-vol, r=6.5%). Display only; nothing here places or changes orders.
+  var GR = 0.065;
+  function gN(x) { var t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989422804014327 * Math.exp(-x * x / 2), p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - p : p; }
+  function gPrice(S, K, T, v, call) {
+    if (!(T > 0) || !(v > 0)) return call ? Math.max(0, S - K) : Math.max(0, K - S);
+    var q = Math.sqrt(T), d1 = (Math.log(S / K) + (GR + v * v / 2) * T) / (v * q), d2 = d1 - v * q, df = Math.exp(-GR * T);
+    return call ? S * gN(d1) - K * df * gN(d2) : K * df * gN(-d2) - S * gN(-d1);
+  }
+  function gIV(prem, S, K, T, call) {
+    if (!(prem > 0) || !(T > 0)) return null;
+    var lo = 0.01, hi = 3; if (prem < gPrice(S, K, T, lo, call) - 0.01 || prem > gPrice(S, K, T, hi, call) + 0.01) return null;
+    for (var i = 0; i < 60; i++) { var m = (lo + hi) / 2; if (gPrice(S, K, T, m, call) < prem) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+  function gYears(expiry, now) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(expiry || ''); if (!m) return null; return Math.max(0, Date.UTC(+m[1], +m[2] - 1, +m[3], 15, 30) - 19800000 - now) / 31536000000; }
+  function gAtmIV(ch, now) {
+    if (!ch || !ch.rows || !ch.rows.length || !(ch.spot > 0)) return null;
+    var T = gYears(ch.expiry, now); if (!(T > 0)) return null;
+    var best = ch.rows[0]; ch.rows.forEach(function (r) { if (Math.abs(r.k - ch.spot) < Math.abs(best.k - ch.spot)) best = r; });
+    var a = gIV(best.ce, ch.spot, best.k, T, true), b = gIV(best.pe, ch.spot, best.k, T, false), v = [a, b].filter(function (x) { return x != null; });
+    return v.length ? { iv: v.reduce(function (x, y) { return x + y; }, 0) / v.length, T: T } : null;
+  }
+  // BUY-side guide for one strike. tag: SASTA (<0.85 of fair) / FAIR / MEHENGA (>1.15); null when premium is too small (<3) or no IV.
+  function strikeGuide(ch, opt, k, now) {
+    var A = gAtmIV(ch, now || Date.now()); if (!A) return null;
+    var r = null; for (var i = 0; i < ch.rows.length; i++) if (ch.rows[i].k === k) { r = ch.rows[i]; break; }
+    var call = opt === 'CE', prem = r ? (call ? r.ce : r.pe) : null; if (!(prem > 0)) return null;
+    var S = ch.spot, fair = gPrice(S, k, A.T, A.iv, call), ratio = fair > 0 ? prem / fair : null, tag = null;
+    if (prem >= 3 && ratio !== null) tag = ratio < 0.85 ? 'SASTA' : ratio > 1.15 ? 'MEHENGA' : 'FAIR';
+    var h = 0.005, d2s = (gPrice(S, k, Math.max(A.T - 1 / 365, 0.00001), A.iv, call) - gPrice(S, k, A.T, A.iv, call));   // value change over one calendar day
+    var be = call ? k + prem : k - prem, q = Math.sqrt(A.T), dd2 = (Math.log(S / k) + (GR - A.iv * A.iv / 2) * A.T) / (A.iv * q);
+    return { prem: prem, fair: fair, ratio: ratio, tag: tag, atmIv: A.iv, be: be, movePct: (be - S) / S * 100, thetaDay: d2s, itm: (call ? gN(dd2) : gN(-dd2)) * 100, dte: A.T * 365 };
+  }
+  function tagDot(g) { return g && g.tag === 'SASTA' ? ' <span style="color:var(--green);font-size:9px;" title="Fair value se sasta">●</span>' : g && g.tag === 'MEHENGA' ? ' <span style="color:var(--red);font-size:9px;" title="Fair value se mehenga">●</span>' : ''; }
   function premFor(chain, opt, k, exp) {
     if (!chain || !Array.isArray(chain.rows)) return null;
     if (exp && chain.expiry && exp !== chain.expiry) return null;   // the chain shows another expiry now: this contract is not in it
@@ -300,17 +334,18 @@
   function rowsHtml() {
     if (!chain || !chain.rows || !chain.rows.length) return '<div style="padding:14px;font-size:12px;color:var(--amber);">' + (marketLive(lastS) ? 'Option chain abhi nahi aayi — thodi der mein dobara dekho.' : 'Market band hai — option chain agle trading din 09:15 se aayegi.') + '</div>';
     var spot = n(chain.spot) || lastPrice || 0, q = String(search || '').replace(/[^0-9]/g, ''), h = [], placed = false, any = false;
+    var gNow = Date.now();
     chain.rows.forEach(function (r, ri) {
-      var sus = suspect(chain.rows, ri, spot);
+      var sus = suspect(chain.rows, ri, spot), gc = sus.ce ? null : strikeGuide(chain, 'CE', r.k, gNow), gp = sus.pe ? null : strikeGuide(chain, 'PE', r.k, gNow);
       if (q && String(r.k).indexOf(q) < 0) return;
       any = true;
       if (!placed && !q && r.k > spot) { h.push('<div class="ptx-atm" id="pt-atm"><span>' + (spot > 0 ? spot.toFixed(2) : '--') + '</span></div>'); placed = true; }
       var ci = r.k < spot, pi = r.k > spot;
       h.push('<div class="ptx-row">' +
         '<div class="' + (ci ? 'ptx-ci' : '') + '" data-pt-pick="CE:' + r.k + '">' + oiCell(r.ceOi, r.ceOiCh) + '</div>' +
-        '<div class="' + (ci ? 'ptx-ci' : '') + '" data-pt-pick="CE:' + r.k + '"><b' + (sus.ce ? ' style="opacity:.45" title="Shak: bekaar/stale quote"' : '') + '>' + (r.ce > 0 ? r.ce.toFixed(2) + (sus.ce ? ' ?' : '') : '--') + '</b></div>' +
+        '<div class="' + (ci ? 'ptx-ci' : '') + '" data-pt-pick="CE:' + r.k + '"><b' + (sus.ce ? ' style="opacity:.45" title="Shak: bekaar/stale quote"' : '') + '>' + (r.ce > 0 ? r.ce.toFixed(2) + (sus.ce ? ' ?' : '') : '--') + '</b>' + tagDot(gc) + '</div>' +
         '<div class="ptx-k">' + r.k.toLocaleString('en-IN') + '</div>' +
-        '<div class="' + (pi ? 'ptx-pi' : '') + '" data-pt-pick="PE:' + r.k + '"><b' + (sus.pe ? ' style="opacity:.45" title="Shak: bekaar/stale quote"' : '') + '>' + (r.pe > 0 ? r.pe.toFixed(2) + (sus.pe ? ' ?' : '') : '--') + '</b></div>' +
+        '<div class="' + (pi ? 'ptx-pi' : '') + '" data-pt-pick="PE:' + r.k + '"><b' + (sus.pe ? ' style="opacity:.45" title="Shak: bekaar/stale quote"' : '') + '>' + (r.pe > 0 ? r.pe.toFixed(2) + (sus.pe ? ' ?' : '') : '--') + '</b>' + tagDot(gp) + '</div>' +
         '<div class="' + (pi ? 'ptx-pi' : '') + '" data-pt-pick="PE:' + r.k + '">' + oiCell(r.peOi, r.peOiCh) + '</div></div>');
     });
     if (!placed && !q && any) h.push('<div class="ptx-atm" id="pt-atm"><span>' + (spot > 0 ? spot.toFixed(2) : '--') + '</span></div>');
@@ -401,6 +436,15 @@
     h.push('<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;"><div style="display:flex;align-items:center;gap:8px;min-width:0;"><button data-pt-back="1" class="tg-btn" style="padding:4px 12px;font-size:18px;">‹</button><div style="min-width:0;"><b>NIFTY</b> <span style="color:var(--dim);font-size:13px;">' + esc(exp) + ' ' + o.opt + ' ' + o.strike + '</span></div></div>' +
       '<div class="ptx-seg' + (buy ? '' : ' sell') + '" style="width:140px;"><button data-pt-oside="BUY" class="' + (buy ? 'on' : '') + '">Buy</button><button data-pt-oside="SELL" class="' + (buy ? '' : 'on') + '">Sell</button></div></div>');
     h.push('<div style="font-size:18px;font-weight:700;margin-bottom:10px;color:' + col(0) + ';">₹' + (C.ltp > 0 ? C.ltp.toFixed(2) : '--') + ' <span style="font-size:12px;color:var(--dim);font-weight:400;">live premium · Nifty ' + (C.spot > 0 ? C.spot.toFixed(2) : '--') + '</span></div>');
+    (function () {
+      var g = strikeGuide(chain, o.opt, o.strike, Date.now()); if (!g) return;
+      var tc = g.tag === 'SASTA' ? 'var(--green)' : g.tag === 'MEHENGA' ? 'var(--red)' : 'var(--amber)', lot = (chain && n(chain.lot)) || LOT;
+      h.push('<div class="ptx-box" style="font-size:12px;line-height:1.7;"><div class="ptx-lbl">STRIKE GUIDE (Buy ke hisaab se)</div>' +
+        '<div>Premium ₹' + g.prem.toFixed(2) + ' vs fair ₹' + g.fair.toFixed(2) + (g.tag ? ' → <b style="color:' + tc + ';">' + g.tag + '</b> (' + (g.ratio * 100).toFixed(0) + '% of fair)' : ' (premium bahut chhota, tag nahi)') + '</div>' +
+        '<div>Breakeven Nifty ' + Math.round(g.be).toLocaleString('en-IN') + ' (' + (g.movePct >= 0 ? '+' : '') + g.movePct.toFixed(2) + '% chalna padega)</div>' +
+        '<div>Expiry tak ITM ka lagbhag chance ' + g.itm.toFixed(0) + '% · theta ≈ ₹' + Math.abs(g.thetaDay).toFixed(1) + '/din (₹' + Math.abs(g.thetaDay * lot).toFixed(0) + '/lot)</div>' +
+        '<div style="color:var(--dim);font-size:11px;">Fair = Black-Scholes, ATM ki asli IV ' + (g.atmIv * 100).toFixed(1) + '% par (flat). Door ke strike par skew ki wajah se "sasta/mehenga" andaaza hi hai. SASTA ka matlab jeetega ye nahi — sirf model se sasta.</div></div>');
+    })();
     h.push('<div class="ptx-seg" style="margin-bottom:10px;"><button data-pt-prod="CARRY" class="' + (o.product === 'CARRY' ? 'on' : '') + '">Carry Forward</button><button data-pt-prod="INTRADAY" class="' + (o.product === 'INTRADAY' ? 'on' : '') + '">Intraday</button></div>');
     h.push('<div class="ptx-box"><div class="ptx-lbl">QUANTITY (LOTS)</div><div style="display:flex;align-items:center;background:rgba(0,0,0,.25);border-radius:10px;"><button class="ptx-step" data-pt-step="-1">−</button><input id="pt-lots" class="ptx-in" style="border:0;background:transparent;font-size:20px;font-weight:700;" type="number" min="1" max="50" step="1" value="' + esc(o.lots) + '"><button class="ptx-step" data-pt-step="1">+</button></div><div style="font-size:12px;color:var(--dim);margin-top:6px;">1 Lot = ' + C.lot + ' Qty · total qty ' + C.qty + '</div></div>');
     h.push('<div class="ptx-box"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;"><div class="ptx-lbl" style="margin:0;">PRICE</div><div class="ptx-seg" style="flex:1;max-width:250px;"><button data-pt-ptype="LIMIT" class="' + (o.ptype === 'LIMIT' ? 'on' : '') + '">LIMIT</button><button data-pt-ptype="MARKET" class="' + (o.ptype === 'MARKET' ? 'on' : '') + '">MARKET</button><button data-pt-ptype="TRIGGER" class="' + (o.ptype === 'TRIGGER' ? 'on' : '') + '">TRIGGER</button></div></div>' +
@@ -521,7 +565,7 @@
       redrawIfIdle();
     } catch (e) { try { console.warn('[PaperTrade]', e && e.message); } catch (_) {} }
   }
-  var api = { suspect: suspect, tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
+  var api = { strikeGuide: strikeGuide, suspect: suspect, tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PaperTrade = api;
 })(typeof window !== 'undefined' ? window : this);
