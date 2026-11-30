@@ -442,7 +442,8 @@
       h.push('<div class="ptx-box" style="font-size:12px;line-height:1.7;"><div class="ptx-lbl">STRIKE GUIDE (Buy ke hisaab se)</div>' +
         '<div>Premium ₹' + g.prem.toFixed(2) + ' vs fair ₹' + g.fair.toFixed(2) + (g.tag ? ' → <b style="color:' + tc + ';">' + g.tag + '</b> (' + (g.ratio * 100).toFixed(0) + '% of fair)' : ' (premium bahut chhota, tag nahi)') + '</div>' +
         '<div>Breakeven Nifty ' + Math.round(g.be).toLocaleString('en-IN') + ' (' + (g.movePct >= 0 ? '+' : '') + g.movePct.toFixed(2) + '% chalna padega)</div>' +
-        '<div>Expiry tak ITM ka lagbhag chance ' + g.itm.toFixed(0) + '% · theta ≈ ₹' + Math.abs(g.thetaDay).toFixed(1) + '/din (₹' + Math.abs(g.thetaDay * lot).toFixed(0) + '/lot)</div>' +
+        '<div>Expiry tak ITM ka lagbhag chance ' + g.itm.toFixed(0) + '% · ' + (g.dte < 1 ? 'baaki time value aaj hi udegi ≈ ₹' + Math.abs(g.thetaDay).toFixed(1) + ' (₹' + Math.abs(g.thetaDay * lot).toFixed(0) + '/lot)' : 'theta ≈ ₹' + Math.abs(g.thetaDay).toFixed(1) + '/din (₹' + Math.abs(g.thetaDay * lot).toFixed(0) + '/lot)') + '</div>' +
+        (g.dte < 1 ? '<div style="color:var(--amber);font-size:11px;">⚠ Aaj expiry hai: time bahut kam bacha hai, isliye SASTA/MEHENGA tag aur ITM % bahut sensitive hain. Premium 1–2 ghante mein zero ya kai guna ho sakta hai.</div>' : '') +
         '<div style="color:var(--dim);font-size:11px;">Fair = Black-Scholes, ATM ki asli IV ' + (g.atmIv * 100).toFixed(1) + '% par (flat). Door ke strike par skew ki wajah se "sasta/mehenga" andaaza hi hai. SASTA ka matlab jeetega ye nahi — sirf model se sasta.</div></div>');
     })();
     h.push('<div class="ptx-seg" style="margin-bottom:10px;"><button data-pt-prod="CARRY" class="' + (o.product === 'CARRY' ? 'on' : '') + '">Carry Forward</button><button data-pt-prod="INTRADAY" class="' + (o.product === 'INTRADAY' ? 'on' : '') + '">Intraday</button></div>');
