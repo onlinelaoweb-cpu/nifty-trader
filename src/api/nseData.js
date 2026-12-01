@@ -536,6 +536,10 @@ const _oiBuildup = {
 // Previous-cycle snapshots for delta calculation
 let _prevStrikeOI = {};   // { [strike]: { ceOI, peOI } }
 let _prevPCR      = null;
+let _prevOIAt     = 0;    // ms timestamp of the baseline snapshot (1 Dec: so the UI can say "vs last ~30s")
+// 1 Dec: if fewer than this share of baseline strikes are still present, the chain window moved a lot
+// (ATM re-centre / partial response) — re-baseline instead of reporting a fake delta.
+const OI_MIN_STRIKE_OVERLAP = 0.6;
 
 /**
  * calcOIBuildup(records, currentPCR)
@@ -557,21 +561,40 @@ function calcOIBuildup(records, currentPCR) {
     }
 
     // ── Compute deltas ────────────────────────────────────────────────────────
-    const hasPrev = Object.keys(_prevStrikeOI).length > 0;
+    // 1 Dec FIX: Smart-Money tile showed "CE OI Δ -6.3M" while the chain itself had CE OI
+    // rising by ~+19 Cr that day. Cause: a strike side that came back missing/0 in one
+    // (partial) response counted as "all OI unwound", and the zero then became the next
+    // baseline (fake unwind now, fake write next cycle). Now a side that drops to 0 while
+    // the baseline had OI is treated as MISSING DATA: delta 0 and the old baseline is kept.
+    // Also: if the strike set barely overlaps the baseline, re-baseline (delta 0).
+    const prevKeys = Object.keys(_prevStrikeOI);
+    let overlap = 0;
+    for (const k of prevKeys) if (currMap[k]) overlap++;
+    const overlapOK = prevKeys.length > 0 && (overlap / prevKeys.length) >= OI_MIN_STRIKE_OVERLAP;
+    const hasPrev   = overlapOK;
+    const nextBaseline = {};
 
     let totalCEoiChange = 0, totalPEoiChange = 0;
     let maxCEoiStrike = null, maxPEoiStrike = null;
     let maxCEoiVal = 0, maxPEoiVal = 0;
     let maxCEoiAddStrike = null, maxPEoiAddStrike = null;
     let maxCEoiAdd = -Infinity, maxPEoiAdd = -Infinity;
+    let missingSides = 0;
 
     const strikeRows = [];
 
     for (const [sStr, curr] of Object.entries(currMap)) {
         const s      = Number(sStr);
-        const prev   = _prevStrikeOI[s] || { ceOI: curr.ceOI, peOI: curr.peOI };  // first fetch = 0 delta
-        const ceDiff = hasPrev ? curr.ceOI - prev.ceOI : 0;
-        const peDiff = hasPrev ? curr.peOI - prev.peOI : 0;
+        const prev   = _prevStrikeOI[s] || { ceOI: curr.ceOI, peOI: curr.peOI };  // new strike = 0 delta
+        const ceMissing = hasPrev && curr.ceOI === 0 && prev.ceOI > 0;
+        const peMissing = hasPrev && curr.peOI === 0 && prev.peOI > 0;
+        if (ceMissing) missingSides++;
+        if (peMissing) missingSides++;
+        const ceDiff = (hasPrev && !ceMissing) ? curr.ceOI - prev.ceOI : 0;
+        const peDiff = (hasPrev && !peMissing) ? curr.peOI - prev.peOI : 0;
+
+        // baseline for next cycle keeps the last good OI for a missing side
+        nextBaseline[s] = { ceOI: ceMissing ? prev.ceOI : curr.ceOI, peOI: peMissing ? prev.peOI : curr.peOI };
 
         totalCEoiChange += ceDiff;
         totalPEoiChange += peDiff;
@@ -583,6 +606,8 @@ function calcOIBuildup(records, currentPCR) {
 
         strikeRows.push({ strike: s, ceOI: curr.ceOI, peOI: curr.peOI, ceOIChange: ceDiff, peOIChange: peDiff });
     }
+    if (missingSides > 0) console.warn(`[OI Buildup] ${missingSides} strike side(s) came back 0 vs baseline — treated as missing data, not unwinding`);
+    const windowSec = (hasPrev && _prevOIAt) ? Math.round((Date.now() - _prevOIAt) / 1000) : null;
 
     // Top-5 CE buildup (largest CE OI addition this cycle)
     const topCEbuildup = [...strikeRows]
@@ -602,15 +627,15 @@ function calcOIBuildup(records, currentPCR) {
 
     // ── Persist for next cycle ────────────────────────────────────────────────
     // Deep-copy so mutations don't bleed through
-    _prevStrikeOI = Object.fromEntries(
-        Object.entries(currMap).map(([k, v]) => [k, { ...v }])
-    );
+    _prevStrikeOI = nextBaseline;
     _prevPCR = currentPCR;
+    _prevOIAt = Date.now();
 
     return {
         totalCEoiChange  : Math.round(totalCEoiChange),
         totalPEoiChange  : Math.round(totalPEoiChange),
         pcrChange,
+        windowSec,
         maxCEoiStrike,
         maxPEoiStrike,
         maxCEoiVal       : Math.round(maxCEoiVal),
@@ -634,7 +659,7 @@ function calcOIBuildup(records, currentPCR) {
  *
  * Returns { signal: 'BULL'|'BEAR'|'NEUTRAL', strength: 0-2, label }
  */
-function interpretOIBuildup({ totalCEoiChange, totalPEoiChange, pcrChange } = {}) {
+function interpretOIBuildup({ totalCEoiChange, totalPEoiChange, pcrChange, windowSec } = {}) {
     if (totalCEoiChange === null || totalPEoiChange === null)
         return { signal: 'NEUTRAL', strength: 0, label: 'OI Buildup — awaiting data' };
 
@@ -656,7 +681,9 @@ function interpretOIBuildup({ totalCEoiChange, totalPEoiChange, pcrChange } = {}
     const pcrStr = pcrChange !== null
         ? ` | PCR Δ${pcrChange >= 0 ? '+' : ''}${pcrChange}`
         : '';
-    const base = `PE OI Δ${fmt(totalPEoiChange)} | CE OI Δ${fmt(totalCEoiChange)}${pcrStr}`;
+    // 1 Dec: say which window the delta covers (it is vs the previous fetch, NOT vs day open)
+    const winStr = windowSec != null ? ` (last ${windowSec}s)` : '';
+    const base = `PE OI Δ${fmt(totalPEoiChange)} | CE OI Δ${fmt(totalCEoiChange)}${winStr}${pcrStr}`;
 
     // ── Strong BULL ───────────────────────────────────────────────────────────
     // Put writers adding big + PCR rising = maximum conviction support
@@ -2804,6 +2831,7 @@ function getFIIState() {
     return snap;
 }
 function getOIBuildupState() { return { ..._oiBuildup }; }
+function _resetOIBuildupBaseline() { _prevStrikeOI = {}; _prevPCR = null; _prevOIAt = 0; }  // test helper
 function getEarlyMomState()  { return { ..._earlyMom }; }
 
 // Convenience getters for combineSignals()
@@ -2854,6 +2882,8 @@ module.exports = {
     interpretPCR,
     interpretFII,
     interpretOIBuildup,
+    calcOIBuildup,        // exported for test/oiBuildupGuard.test.js
+    _resetOIBuildupBaseline,
     interpretEarlyMomentum,
 
     // Utilities

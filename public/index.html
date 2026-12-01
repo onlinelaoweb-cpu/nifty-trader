@@ -6379,7 +6379,7 @@ async function fetchSignalPerformance() {
           const gainColor = o.gainPct > 0 ? 'var(--green)' : o.gainPct < 0 ? 'var(--red)' : 'var(--dim)';
           return `<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:12.5px;">
             <div style="color:${color};font-weight:600;">${o.signal} ${o.strike}${o.type} <span style="color:${gainColor};font-weight:600;">(peak ${o.gainPct > 0 ? '+' : ''}${o.gainPct}%)</span>${o.nowPct != null ? ` <span style="color:${o.nowPct > 0 ? 'var(--green)' : o.nowPct < 0 ? 'var(--red)' : 'var(--dim)'};font-weight:600;">now ${o.nowPct > 0 ? '+' : ''}${o.nowPct}%</span>` : ''}</div>
-            <div style="color:var(--dim);">Entry: ₹${o.entry} | High: ₹${o.high}${o.nowPrem != null ? ' | Now: ₹' + o.nowPrem : ''} | Target: ₹${o.target} | ${o.elapsedMin} min elapsed</div>
+            <div style="color:var(--dim);">Entry: ₹${o.entry} | High: ₹${o.high}${o.nowPrem != null ? ' | Now: ₹' + o.nowPrem + (o.nowAgeSec != null && o.nowAgeSec > 120 ? ' <span style="color:var(--red);font-weight:600;">⚠ ' + Math.round(o.nowAgeSec / 60) + ' min purana</span>' : '') : ' | Now: <span style="color:var(--dim);">live price nahi mila</span>'} | Target: ₹${o.target} | ${o.elapsedMin} min elapsed</div>
           </div>`;
         }).join('');
       } else {

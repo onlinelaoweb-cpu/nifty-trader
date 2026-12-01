@@ -9815,6 +9815,8 @@ async function closeTradeAuto(t, exitPremium, skipPerfSync = false, opts = {}) {
 }
 
 let _mtmInProgress = false; // re-entrancy guard — see note below
+let _mtmStartedAt  = 0;     // 1 Dec: watchdog — a hung await (e.g. DB write) must not freeze every live price for the rest of the day
+const MTM_HANG_MS  = 90 * 1000;
 
 async function updateOpenTradesMTM() {
     // Guard against overlapping runs: this function is invoked from two
@@ -9828,8 +9830,12 @@ async function updateOpenTradesMTM() {
     // both fired twice, ~2s apart, on 1 Sep). Skip the run entirely if one
     // is already in flight rather than trying to interleave two passes over
     // the same trades[] array.
-    if (_mtmInProgress) return;
+    if (_mtmInProgress) {
+        if (Date.now() - _mtmStartedAt < MTM_HANG_MS) return;
+        console.warn(`[MTM] previous pass still "running" after ${Math.round((Date.now() - _mtmStartedAt) / 1000)}s — assuming hung, releasing guard`);
+    }
     _mtmInProgress = true;
+    _mtmStartedAt  = Date.now();
     try {
         await _updateOpenTradesMTM();
     } finally {
@@ -11791,6 +11797,9 @@ function computeDeltaResponse(rec, live) {
     } catch (e) { return null; }
 }
 
+// 1 Dec — option chain refreshes every 30s (PCR_INTERVAL_MS); older than this = stale, don't treat as "live"
+const PERF_CHAIN_MAX_AGE_MS = 120 * 1000;
+
 async function updateSignalPerformance() {
     if (openPerfRecords.length === 0) return;
     const pcrState = getPCRState();
@@ -11804,11 +11813,28 @@ async function updateSignalPerformance() {
         // atmStrike could misattribute a different strike's premium here
         // too. Always use the chain lookup, which tags each strike
         // explicitly regardless of which one is currently ATM.
+        //
+        // 1 Dec FIX: card showed "Now ₹85.5 (+15.8%)" while the live chain had that
+        // PE at ₹32.95 — rec.lastLive had silently frozen ~14 min earlier (chain row
+        // missing / zero LTP / stale chain) and the UI had no way to show it.
+        // Now: (a) a chain older than PERF_CHAIN_MAX_AGE_MS is NOT used as "live"
+        // (hold last known, same as the missing-strike path), (b) every accepted
+        // live price is timestamped (rec.lastLiveTs) so the card can show its age,
+        // (c) a throttled log line says WHY no live price was found.
         let live = null;
-        if (pcrState?.records?.length) {
+        const chainAgeMs = pcrState?.fetchedAt ? Date.now() - new Date(pcrState.fetchedAt).getTime() : Infinity;
+        const chainFresh = chainAgeMs <= PERF_CHAIN_MAX_AGE_MS;
+        if (chainFresh && pcrState?.records?.length) {
             const chainRow = pcrState.records.find(r => r.strikePrice === rec.strike);
             const liveLtp  = rec.type === 'CE' ? chainRow?.CE?.lastPrice : chainRow?.PE?.lastPrice;
             live = (liveLtp > 0) ? liveLtp : null;
+            if (!live && (!rec._noLiveLogTs || Date.now() - rec._noLiveLogTs > 5 * 60 * 1000)) {
+                rec._noLiveLogTs = Date.now();
+                console.warn(`[SignalPerf] no live premium for ${rec.strike}${rec.type} — chainRow ${chainRow ? 'found but LTP=' + (rec.type === 'CE' ? chainRow.CE?.lastPrice : chainRow.PE?.lastPrice) : 'MISSING'} | chain strikes: ${pcrState.records.length} | chain age ${Math.round(chainAgeMs / 1000)}s`);
+            }
+        } else if (!chainFresh && (!rec._noLiveLogTs || Date.now() - rec._noLiveLogTs > 5 * 60 * 1000)) {
+            rec._noLiveLogTs = Date.now();
+            console.warn(`[SignalPerf] chain stale (${Number.isFinite(chainAgeMs) ? Math.round(chainAgeMs / 1000) + 's' : 'never fetched'}) — holding last live premium for ${rec.strike}${rec.type}`);
         }
         // Chain lookup failed (strike missing from fetched range) — hold last
         // known high/low rather than falsely comparing against ATM's number.
@@ -11828,7 +11854,7 @@ async function updateSignalPerformance() {
         // and close with whatever premium we last legitimately observed
         // (rec.lastLive, tracked below), before any target/SL/timeout check
         // runs against a cross-day price.
-        if (live) rec.lastLive = live;
+        if (live) { rec.lastLive = live; rec.lastLiveTs = Date.now(); }
         const recDay   = new Date(rec.startTs).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' });
         const todayDay = getIST().toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' });
         // FIX (5 Sep): previously only `recDay !== todayDay` (yesterday's
@@ -12077,6 +12103,8 @@ async function updateSignalPerformance() {
         // 14 Oct — live premium + % vs entry, so the UI can show "now" next to the peak (gainPct is the PEAK, not the current P&L)
         nowPrem: r.lastLive ?? null,
         nowPct: (r.entry > 0 && r.lastLive) ? Math.round(((r.lastLive - r.entry) / r.entry) * 1000) / 10 : null,
+        // 1 Dec — age of the "now" price in seconds (null = never got a live price); UI flags it when stale
+        nowAgeSec: r.lastLiveTs ? Math.round((Date.now() - r.lastLiveTs) / 1000) : null,
         elapsedMin: Math.round((Date.now() - r.startTs) / 60000),
         source: r.source ?? null,        // 4 Oct: which engine fired this ('main' | 'mtf') — used by the Track Record engine card
         respRatio: r.respRatio ?? null,   // Delta Response Check: actual ÷ expected premium gain (null until enough Nifty movement)
