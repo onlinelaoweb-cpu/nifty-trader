@@ -1456,7 +1456,7 @@ Reply ONLY in this exact JSON format (no extra text, no markdown):
             reason: parsed.reason,
             volatilityFlag: !!parsed.volatilityFlag,
             headlineCount: headlines.length,
-            label: `📰 News: ${parsed.label} (${parsed.score > 0 ? '+' : ''}${parsed.score}) — ${parsed.reason}` + (newsAgeH != null && newsAgeH >= 6 ? ` · ⚠ khabar ~${Math.round(newsAgeH)}h purani (free news plan late deta hai)` : ''),
+            label: `📰 News: ${parsed.label} (${parsed.score > 0 ? '+' : ''}${parsed.score}) — ${parsed.reason}` + (newsAgeH != null && newsAgeH >= 6 ? ` · ⚠ khabar ~${Math.round(newsAgeH)}h purani (free news plan late deta hai)` : '') + (newsAgeH != null && newsAgeH >= NEWS_MAX_AGE_H ? ' · gate/score mein ignore' : ''),
             newestHeadlineAgeHours: newsAgeH != null ? Math.round(newsAgeH * 10) / 10 : null,
             generatedAt: new Date().toISOString(),
         };
@@ -1466,6 +1466,15 @@ Reply ONLY in this exact JSON format (no extra text, no markdown):
         console.warn('[NewsSentiment] scoring error:', e.message, '| status:', e.response?.status, '| body:', JSON.stringify(e.response?.data)?.slice(0, 500));
         return { available: false, label: 'News Sentiment — scoring error' };
     }
+}
+
+// 1 Dec — NewsAPI's free plan delays articles ~24h, so yesterday's rally was scoring "Bullish +45" into the gates on a -1% day.
+// News whose newest headline is older than NEWS_MAX_AGE_H is shown (labelled) but NOT used as a gate/score input.
+const NEWS_MAX_AGE_H = 12;
+function newsUsable(ns) {
+    if (!ns || !ns.available) return false;
+    const age = ns.newestHeadlineAgeHours;
+    return !(age != null && age >= NEWS_MAX_AGE_H);
 }
 
 function combineSignals(indicators, opts) {
@@ -2358,7 +2367,7 @@ function combineSignals(indicators, opts) {
             : !(bullish  && (bosEvent === 'BOS_BEARISH' || bosEvent === 'CHOCH_BEARISH'))
                 && !(!bullish && (bosEvent === 'BOS_BULLISH' || bosEvent === 'CHOCH_BULLISH'));
 
-        const newsScore = marketState.newsSentiment?.available ? marketState.newsSentiment.score : 0;
+        const newsScore = newsUsable(marketState.newsSentiment) ? marketState.newsSentiment.score : 0;
         qualityGate.newsClear = Math.abs(newsScore) < 40
             || (bullish ? newsScore > 0 : newsScore < 0);
 
@@ -2613,7 +2622,7 @@ function combineSignals(indicators, opts) {
     // small +5 confluence boost. Genuinely market-moving news (volatilityFlag)
     // → hard cap regardless of direction, per the audit's own worked example
     // (Technical 78% + News -22 → Final 58%, "reduce position size").
-    if (signal !== 'WAIT' && marketState.newsSentiment?.available) {
+    if (signal !== 'WAIT' && newsUsable(marketState.newsSentiment)) {
         const ns = marketState.newsSentiment;
         const contradicting = (signal === 'BUY CALL' && ns.score < 0) || (signal === 'BUY PUT' && ns.score > 0);
         const confirming     = (signal === 'BUY CALL' && ns.score > 0) || (signal === 'BUY PUT' && ns.score < 0);
@@ -9169,10 +9178,47 @@ async function syncOptionFlowFast() {
         const pcrState = getPCRState();
         if (pcrState && (pcrState.atmCEpremium || pcrState.atmPEpremium)) {
             updateOptionFlow(pcrState.atmCEpremium, pcrState.atmPEpremium, pcrState.atm);
+            if (marketState.pcr != null) { try { evaluateMurarkaZone(); } catch (e) { console.warn('[Murarka] live eval error:', e.message); } }
             await updateOpenTradesMTM();
         }
     } catch (e) {
         console.warn('[OptionFlow] fast sync error:', e.message);
+    }
+}
+
+// 1 Dec — Murarka zone/entry used to be recomputed only inside refreshPCR() (every 3 min), so the card showed a spot/VWAP-distance up to 3 min old
+// (e.g. "Spot=₹25901" while the market was at 25886). Now one function, called from refreshPCR() AND every 30s from syncOptionFlowFast().
+// Same logic, same one-shot log/alert guard (lastMurarkaLoggedSide), just fresher inputs.
+function evaluateMurarkaZone() {
+    // ── Murarka PCR Zone + Entry Alert ────────────────────────────────────
+    const { pcrZone, murarkaEntry } = computeMurarkaZone(
+        marketState.pcr,
+        marketState.nifty,
+        marketState.vwap,
+        isExpiryDay()
+    );
+    marketState.pcrZone     = pcrZone;
+    marketState.murarkaEntry = murarkaEntry;
+
+    // 12 Sep — log + alert on fresh Murarka Entry activation (was
+    // previously computed continuously but never logged/alerted —
+    // dashboard-only, so there was no historical track record and no
+    // way to know it fired unless actively watching the panel).
+    if (murarkaEntry.active && murarkaEntry.side !== lastMurarkaLoggedSide) {
+        lastMurarkaLoggedSide = murarkaEntry.side;
+        const vwapDistPct = marketState.vwap > 0 ? Math.abs((marketState.nifty - marketState.vwap) / marketState.vwap) * 100 : null;
+        if (dbPool) {
+            dbPool.query(
+                `INSERT INTO murarka_entry_log (side, pcr, spot, vwap, vwap_dist_pct) VALUES ($1,$2,$3,$4,$5)`,
+                [murarkaEntry.side, marketState.pcr, marketState.nifty, marketState.vwap, vwapDistPct]
+            ).catch(e => console.warn('[Murarka] log error:', e.message));
+        }
+        if (isConfigured() && isMarketOpen()) {
+            sendTriggerAlert('NIFTY', 'Murarka', murarkaEntry.side, `🧪 <u><b>EXPLORATORY TRIGGER</b></u>\n🎯 <b>Murarka Entry — BUY ${murarkaEntry.side}</b>\n━━━━━━━━━━━━━━━━━━\n${murarkaEntry.reason}\n━━━━━━━━━━━━━━━━━━\n⚠️ Exploratory — this idea came straight out of a chat conversation. See the track record line below for how it has actually done so far.\n<i>Vardaan AI — Murarka Strategy</i>`)
+                .catch(e => console.warn('[Murarka] alert error:', e.message));
+        }
+    } else if (!murarkaEntry.active) {
+        lastMurarkaLoggedSide = null; // reset so the next fresh activation (even same side) logs again
     }
 }
 
@@ -9322,36 +9368,7 @@ async function refreshPCR() {
             marketState.oiImbalanceRatio = require('./src/utils/oiImbalance').computeOiImbalance(pOI, cOI);
         }
 
-        // ── Murarka PCR Zone + Entry Alert ────────────────────────────────────
-        const { pcrZone, murarkaEntry } = computeMurarkaZone(
-            marketState.pcr,
-            marketState.nifty,
-            marketState.vwap,
-            isExpiryDay()
-        );
-        marketState.pcrZone     = pcrZone;
-        marketState.murarkaEntry = murarkaEntry;
-
-        // 12 Sep — log + alert on fresh Murarka Entry activation (was
-        // previously computed continuously but never logged/alerted —
-        // dashboard-only, so there was no historical track record and no
-        // way to know it fired unless actively watching the panel).
-        if (murarkaEntry.active && murarkaEntry.side !== lastMurarkaLoggedSide) {
-            lastMurarkaLoggedSide = murarkaEntry.side;
-            const vwapDistPct = marketState.vwap > 0 ? Math.abs((marketState.nifty - marketState.vwap) / marketState.vwap) * 100 : null;
-            if (dbPool) {
-                dbPool.query(
-                    `INSERT INTO murarka_entry_log (side, pcr, spot, vwap, vwap_dist_pct) VALUES ($1,$2,$3,$4,$5)`,
-                    [murarkaEntry.side, marketState.pcr, marketState.nifty, marketState.vwap, vwapDistPct]
-                ).catch(e => console.warn('[Murarka] log error:', e.message));
-            }
-            if (isConfigured() && isMarketOpen()) {
-                sendTriggerAlert('NIFTY', 'Murarka', murarkaEntry.side, `🧪 <u><b>EXPLORATORY TRIGGER</b></u>\n🎯 <b>Murarka Entry — BUY ${murarkaEntry.side}</b>\n━━━━━━━━━━━━━━━━━━\n${murarkaEntry.reason}\n━━━━━━━━━━━━━━━━━━\n⚠️ Exploratory — this idea came straight out of a chat conversation. See the track record line below for how it has actually done so far.\n<i>Vardaan AI — Murarka Strategy</i>`)
-                    .catch(e => console.warn('[Murarka] alert error:', e.message));
-            }
-        } else if (!murarkaEntry.active) {
-            lastMurarkaLoggedSide = null; // reset so the next fresh activation (even same side) logs again
-        }
+        evaluateMurarkaZone();
 
 
         // ── FII/DII — sync from nseData auto-fetch ────────────────────────────
