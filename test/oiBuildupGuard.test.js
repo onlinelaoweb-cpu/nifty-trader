@@ -39,5 +39,15 @@ assert.strictEqual(r.totalPEoiChange, 0);
 const lbl = interpretOIBuildup({ totalCEoiChange: 100000, totalPEoiChange: 0, pcrChange: 0, windowSec: 30 }).label;
 assert.ok(lbl.includes('(last 30s)'), lbl);
 
+// 8) wall strike delta is the strike's own, not the chain total
+_resetOIBuildupBaseline();
+calcOIBuildup(rows([[25900, 1000000, 2000000], [26000, 3000000, 1500000]]), 0.8);
+r = calcOIBuildup(rows([[25900, 1100000, 2050000], [26000, 3400000, 1500000]]), 0.8);
+assert.strictEqual(r.maxCEoiStrike, 26000);
+assert.strictEqual(r.wallCEchange, 400000);      // 26000 only
+assert.strictEqual(r.totalCEoiChange, 500000);   // whole chain
+assert.strictEqual(r.maxPEoiStrike, 25900);
+assert.strictEqual(r.wallPEchange, 50000);
+
 console.warn = origWarn;
 console.log('oiBuildupGuard.test.js OK');

@@ -5546,8 +5546,13 @@ function renderDashboard(s) {
     const peDelta = document.getElementById('oi-pe-delta');
     if (callWall) callWall.textContent = oi.maxCEoiStrike || '--';
     if (putWall) putWall.textContent = oi.maxPEoiStrike || '--';
-    if (ceDelta && oi.totalCEoiChange != null) ceDelta.textContent = 'CE OI Δ ' + (oi.totalCEoiChange > 0 ? '+' : '') + Math.round(oi.totalCEoiChange);
-    if (peDelta && oi.totalPEoiChange != null) peDelta.textContent = 'PE OI Δ ' + (oi.totalPEoiChange > 0 ? '+' : '') + Math.round(oi.totalPEoiChange);
+    // 1 Dec: show the delta AT the wall strike (was the whole-chain total under the wall name); window = vs previous fetch
+    const _wCE = oi.wallCEchange != null ? oi.wallCEchange : null, _wPE = oi.wallPEchange != null ? oi.wallPEchange : null;
+    const _win = oi.windowSec != null ? ' (last ' + oi.windowSec + 's)' : '';
+    if (ceDelta && _wCE != null) ceDelta.textContent = 'CE OI Δ ' + (_wCE > 0 ? '+' : '') + Math.round(_wCE) + _win;
+    else if (ceDelta && oi.totalCEoiChange != null) ceDelta.textContent = 'CE OI Δ (chain) ' + (oi.totalCEoiChange > 0 ? '+' : '') + Math.round(oi.totalCEoiChange);
+    if (peDelta && _wPE != null) peDelta.textContent = 'PE OI Δ ' + (_wPE > 0 ? '+' : '') + Math.round(_wPE) + _win;
+    else if (peDelta && oi.totalPEoiChange != null) peDelta.textContent = 'PE OI Δ (chain) ' + (oi.totalPEoiChange > 0 ? '+' : '') + Math.round(oi.totalPEoiChange);
   }
 
   // ── Murarka Strategy Panel update ────────────────────────────────────────────
@@ -7027,7 +7032,7 @@ function updateFlowHistory(history) {
   if (!el || !history || !history.length) return;
   el.innerHTML = history.slice(-5).reverse().map(h => {
     const color = h.dominance?.includes('CALL') ? 'var(--blue)' : h.dominance?.includes('PUT') ? 'var(--red)' : 'var(--amber)';
-    return `<div style="margin-bottom:2px;color:${color};">${h.dominance || 'NEUTRAL'} CE:₹${h.ceChange || '--'} PE:₹${h.peChange || '--'}</div>`;
+    return `<div style="margin-bottom:2px;color:${color};">${h.dominance || 'NEUTRAL'} CE:${h.ceChange != null ? h.ceChange + '%' : '--'} PE:${h.peChange != null ? h.peChange + '%' : '--'}</div>`;
   }).join('');
 }
 

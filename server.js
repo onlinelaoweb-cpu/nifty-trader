@@ -9303,6 +9303,9 @@ async function refreshPCR() {
                 maxPEoiStrike  : oiState.maxPEoiStrike,
                 totalCEoiChange: oiState.totalCEoiChange,
                 totalPEoiChange: oiState.totalPEoiChange,
+                wallCEchange   : oiState.wallCEchange,   // 1 Dec: delta AT the wall strike (tile used to show chain totals)
+                wallPEchange   : oiState.wallPEchange,
+                windowSec      : oiState.windowSec,
                 pcrChange      : oiState.pcrChange,
                 topCEbuildup   : oiState.topCEbuildup,
                 topPEbuildup   : oiState.topPEbuildup,

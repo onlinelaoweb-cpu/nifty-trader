@@ -609,6 +609,11 @@ function calcOIBuildup(records, currentPCR) {
     if (missingSides > 0) console.warn(`[OI Buildup] ${missingSides} strike side(s) came back 0 vs baseline — treated as missing data, not unwinding`);
     const windowSec = (hasPrev && _prevOIAt) ? Math.round((Date.now() - _prevOIAt) / 1000) : null;
 
+    // 1 Dec: the wall tiles must show the WALL STRIKE's own delta, not the whole-chain total
+    // (they printed totalCEoiChange/totalPEoiChange under "CALL WALL 26000" / "PUT WALL 25900").
+    const wallCEchange = maxCEoiStrike != null ? (strikeRows.find(r => r.strike === maxCEoiStrike)?.ceOIChange ?? null) : null;
+    const wallPEchange = maxPEoiStrike != null ? (strikeRows.find(r => r.strike === maxPEoiStrike)?.peOIChange ?? null) : null;
+
     // Top-5 CE buildup (largest CE OI addition this cycle)
     const topCEbuildup = [...strikeRows]
         .sort((a, b) => b.ceOIChange - a.ceOIChange)
@@ -636,6 +641,8 @@ function calcOIBuildup(records, currentPCR) {
         totalPEoiChange  : Math.round(totalPEoiChange),
         pcrChange,
         windowSec,
+        wallCEchange,
+        wallPEchange,
         maxCEoiStrike,
         maxPEoiStrike,
         maxCEoiVal       : Math.round(maxCEoiVal),
