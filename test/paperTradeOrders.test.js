@@ -77,3 +77,9 @@ console.log('paperTrade orders tests passed');
   assert.ok(g.be > 25950 && g.movePct > 0 && g.thetaDay < 0 && g.itm > 0 && g.itm < 100);
   assert.strictEqual(P.strikeGuide(ch, 'CE', 99999, now), null); assert.strictEqual(P.strikeGuide(null, 'CE', 25900, now), null);
   console.log('strikeGuide ok'); }
+{ const P = require('../public/js/paper-trade.js'), tg = require('../public/js/tools-live.js');
+  const now = Date.UTC(2026, 11, 1, 4, 0), T = (Date.UTC(2026, 11, 4, 15, 30) - 19800000 - now) / 31536000000, rows = [];
+  for (let k = 25000; k <= 26600; k += 50) rows.push({ k, ce: tg.price(25800, k, T, 0.16, true), pe: tg.price(25800, k, T, 0.16, false) });
+  const ch = { ok: true, spot: 25800, atm: 25800, expiry: '2026-12-04', rows };
+  const w = P.strikeGuide(ch, 'PE', 25400, now); assert.ok(w.wing && w.tag === null, 'wing no tag'); assert.ok(P.strikeGuide(ch, 'CE', 26000, now).tag === 'FAIR');
+  console.log('wing ok'); }

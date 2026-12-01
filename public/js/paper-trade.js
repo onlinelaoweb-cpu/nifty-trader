@@ -62,10 +62,11 @@
     var r = null; for (var i = 0; i < ch.rows.length; i++) if (ch.rows[i].k === k) { r = ch.rows[i]; break; }
     var call = opt === 'CE', prem = r ? (call ? r.ce : r.pe) : null; if (!(prem > 0)) return null;
     var S = ch.spot, fair = gPrice(S, k, A.T, A.iv, call), ratio = fair > 0 ? prem / fair : null, tag = null;
-    if (prem >= 3 && ratio !== null) tag = ratio < 0.85 ? 'SASTA' : ratio > 1.15 ? 'MEHENGA' : 'FAIR';
+    var wing = Math.abs(k - S) > 250;   // far wings: real IV is higher than ATM IV (skew), so a flat-vol tag would just be noise
+    if (!wing && prem >= 3 && ratio !== null) tag = ratio < 0.85 ? 'SASTA' : ratio > 1.15 ? 'MEHENGA' : 'FAIR';
     var h = 0.005, d2s = (gPrice(S, k, Math.max(A.T - 1 / 365, 0.00001), A.iv, call) - gPrice(S, k, A.T, A.iv, call));   // value change over one calendar day
     var be = call ? k + prem : k - prem, q = Math.sqrt(A.T), dd2 = (Math.log(S / k) + (GR - A.iv * A.iv / 2) * A.T) / (A.iv * q);
-    return { prem: prem, fair: fair, ratio: ratio, tag: tag, atmIv: A.iv, be: be, movePct: (be - S) / S * 100, thetaDay: d2s, itm: (call ? gN(dd2) : gN(-dd2)) * 100, dte: A.T * 365 };
+    return { prem: prem, fair: fair, ratio: ratio, tag: tag, wing: wing, atmIv: A.iv, be: be, movePct: (be - S) / S * 100, thetaDay: d2s, itm: (call ? gN(dd2) : gN(-dd2)) * 100, dte: A.T * 365 };
   }
   function tagDot(g) { return g && g.tag === 'SASTA' ? ' <span style="color:var(--green);font-size:9px;" title="Fair value se sasta">●</span>' : g && g.tag === 'MEHENGA' ? ' <span style="color:var(--red);font-size:9px;" title="Fair value se mehenga">●</span>' : ''; }
   function premFor(chain, opt, k, exp) {
@@ -440,7 +441,7 @@
       var g = strikeGuide(chain, o.opt, o.strike, Date.now()); if (!g) return;
       var tc = g.tag === 'SASTA' ? 'var(--green)' : g.tag === 'MEHENGA' ? 'var(--red)' : 'var(--amber)', lot = (chain && n(chain.lot)) || LOT;
       h.push('<div class="ptx-box" style="font-size:12px;line-height:1.7;"><div class="ptx-lbl">STRIKE GUIDE (Buy ke hisaab se)</div>' +
-        '<div>Premium ₹' + g.prem.toFixed(2) + ' vs fair ₹' + g.fair.toFixed(2) + (g.tag ? ' → <b style="color:' + tc + ';">' + g.tag + '</b> (' + (g.ratio * 100).toFixed(0) + '% of fair)' : ' (premium bahut chhota, tag nahi)') + '</div>' +
+        '<div>Premium ₹' + g.prem.toFixed(2) + ' vs fair ₹' + g.fair.toFixed(2) + (g.tag ? ' → <b style="color:' + tc + ';">' + g.tag + '</b> (' + (g.ratio * 100).toFixed(0) + '% of fair)' : g.wing ? ' (spot se 250+ pts door: skew ki wajah se tag nahi)' : ' (premium bahut chhota, tag nahi)') + '</div>' +
         '<div>Breakeven Nifty ' + Math.round(g.be).toLocaleString('en-IN') + ' (' + (g.movePct >= 0 ? '+' : '') + g.movePct.toFixed(2) + '% chalna padega)</div>' +
         '<div>Expiry tak ITM ka lagbhag chance ' + g.itm.toFixed(0) + '% · ' + (g.dte < 1 ? 'baaki time value aaj hi udegi ≈ ₹' + Math.abs(g.thetaDay).toFixed(1) + ' (₹' + Math.abs(g.thetaDay * lot).toFixed(0) + '/lot)' : 'theta ≈ ₹' + Math.abs(g.thetaDay).toFixed(1) + '/din (₹' + Math.abs(g.thetaDay * lot).toFixed(0) + '/lot)') + '</div>' +
         (g.dte < 1 ? '<div style="color:var(--amber);font-size:11px;">⚠ Aaj expiry hai: time bahut kam bacha hai, isliye SASTA/MEHENGA tag aur ITM % bahut sensitive hain. Premium 1–2 ghante mein zero ya kai guna ho sakta hai.</div>' : '') +
