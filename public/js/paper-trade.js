@@ -325,6 +325,13 @@
       '.ptx-go{width:100%;padding:14px;border:0;border-radius:26px;font-size:16px;font-weight:800;color:#fff;cursor:pointer}.ptx-step{width:44px;border:0;background:transparent;color:var(--text);font-size:22px;cursor:pointer}';
     (document.head || document.documentElement).appendChild(e);
   }
+  // 1 Dec: how old are the premiums on screen? (server chain age at fetch + time since this page received it). Display only.
+  function chainAgeHtml() {
+    if (!chain || chain.ageSec == null || !chain._recv) return '';
+    var age = Math.round(n(chain.ageSec) + (Date.now() - chain._recv) / 1000);
+    var stale = age > 60;
+    return '<div style="font-size:11px;margin:4px 0;color:' + (stale ? 'var(--red)' : 'var(--dim)') + ';">' + (stale ? '⚠ ' : '') + 'Chain ' + age + 's purana' + (stale ? ' — premiums peeche chal rahe hain, broker se milao' : ' (live market mein 1–2 min tak ka lag ho sakta hai)') + '</div>';
+  }
   function rowFor(k) { return chain && Array.isArray(chain.rows) ? chain.rows.filter(function (r) { return r.k === k; })[0] : null; }
   function atmStrike() {
     if (!chain || !chain.rows || !chain.rows.length) return null;
@@ -369,6 +376,7 @@
     h.push('<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><input id="pt-search" class="ptx-in" style="text-align:left;font-size:14px;" inputmode="numeric" placeholder="🔍 Search Strike Price" value="' + esc(search) + '">' +
       '<select class="ptx-in" style="font-size:14px;"><option>Expiry: ' + esc(chain && chain.expiry ? expLabelY(chain.expiry) : '--') + '</option></select></div>');
     h.push('<div class="ptx-chain" id="pt-chainbox"><div class="ptx-row ptx-hd"><div>CALL<br>OI · chg</div><div>CALL<br>LTP</div><div></div><div>PUT<br>LTP</div><div>PUT<br>OI · chg</div></div><div id="pt-rows">' + rowsHtml() + '</div></div>');
+    h.push(chainAgeHtml());
     h.push('<div style="font-size:11px;color:var(--dim);margin:6px 0 8px;">Premium ya OI dabao → order ticket. Sirf nearest weekly expiry · MARKET fill = premium ± ₹' + SLIP + ' slippage · charges band hone par kat-te hain (approx.) · naye order sirf 09:15–15:30' + (live ? '' : ' (abhi market band hai)') + '</div>');
     if (msg) h.push('<div style="font-size:12px;color:var(--amber);margin-bottom:6px;">' + esc(msg) + '</div>');
     // open trades
@@ -549,7 +557,7 @@
       fetching = true; chainTs = now;
       fetch('/api/paper-chain', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
         fetching = false;
-        if (j && j.ok && Array.isArray(j.rows)) { chain = j; try { if (st) { step(Date.now()); if (mounted) redrawIfIdle(); } } catch (e) { /* ignore */ } }
+        if (j && j.ok && Array.isArray(j.rows)) { chain = j; chain._recv = Date.now(); try { if (st) { step(Date.now()); if (mounted) redrawIfIdle(); } } catch (e) { /* ignore */ } }
       }).catch(function () { fetching = false; });
     } catch (e) { fetching = false; }
   }

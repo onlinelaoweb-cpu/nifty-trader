@@ -13177,7 +13177,7 @@ app.get('/api/paper-chain', (req, res) => {
         d.setDate(d.getDate() + add);
         for (let i = 0; i < 6 && isNSEHoliday(d); i++) d.setDate(d.getDate() - 1);
         const pad = n => String(n).padStart(2, '0');
-        res.json({ ok: true, expiry: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, spot, atm: p.atm || null, lot: LOT_SIZE, source: p.source || null, fetchedAt: p.fetchedAt || null, rows });
+        res.json({ ok: true, expiry: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, spot, atm: p.atm || null, lot: LOT_SIZE, source: p.source || null, fetchedAt: p.fetchedAt || null, ageSec: p.fetchedAt ? Math.max(0, Math.round((Date.now() - new Date(p.fetchedAt).getTime()) / 1000)) : null, rows });
     } catch (e) { res.json({ ok: false, error: e.message }); }
 });
 app.get('/api/market-regime', (req,res) => res.json(marketState.marketRegime));

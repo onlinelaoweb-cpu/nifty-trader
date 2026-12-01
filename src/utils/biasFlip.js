@@ -77,7 +77,10 @@ function readFactors(inp, nowMs) {
     if (br && br.direction && num(br.atMs) !== null && nowMs - Number(br.atMs) <= BRAH_FRESH_MS) {
         const s = sideFromText(br.direction);
         const ago = Math.max(0, Math.round((nowMs - Number(br.atMs)) / 60000));
-        out.brahmastra = { side: s, note: `${sideWord(s)} alert ${ago} min pehle` };
+        // 1 Dec: the row's time stamp is when the factor first TURNED this way; the alert may have re-fired since. Show the alert's own clock time too.
+        let at = '';
+        try { at = ' (' + new Date(Number(br.atMs)).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) + ')'; } catch (_) {}
+        out.brahmastra = { side: s, note: `${sideWord(s)} alert ${ago} min pehle${at}` };
     } else out.brahmastra = { side: 0, note: 'koi taaza alert nahi' };
 
     const st = sideFromText(inp.bosEvent);
