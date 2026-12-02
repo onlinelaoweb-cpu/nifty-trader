@@ -120,6 +120,9 @@ function createBiasTracker() {
             // 2 Nov — after the close (live === false) keep the last live reading frozen. Post-close recalcs (e.g. VWAP at 16:09)
             // were flipping factors and showing "PUT 16:09" on a day that closed at its high.
             if (inp.live === false && prev) return { key: d.key, group: d.group, label: d.label, side: prev.side, note: prev.note || '', sinceMs: prev.since };
+            // 2 Dec: at the midnight day-reset (market closed, nothing remembered yet) the old code stamped every factor "since 00:00" using stale yesterday data
+            // (VWAP stayed 'PUT 00:00' all morning). Before the first live reading there is no honest "since" time, so keep it null and store nothing.
+            if (inp.live === false) return { key: d.key, group: d.group, label: d.label, side: cur.side, note: cur.note, sinceMs: null };
             if (!prev || prev.side !== cur.side) fstate[d.key] = { side: cur.side, since: nowMs, note: cur.note };
             else fstate[d.key].note = cur.note;
             return { key: d.key, group: d.group, label: d.label, side: cur.side, note: cur.note, sinceMs: fstate[d.key].since };

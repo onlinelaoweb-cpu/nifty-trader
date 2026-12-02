@@ -106,4 +106,11 @@ console.log('biasFlip tests passed');
     const v = x => x.factors.find(f => f.key === 'vwap');
     if (v(live).side !== 1 || v(post).side !== 1 || v(post).sinceMs !== v(live).sinceMs) throw new Error('post-close factor not frozen');
     console.log('biasFlip freeze ok');
-}
+}{ // 2 Dec: closed-market first update after the day reset must not stamp a "since" time (was 00:00 PUT for VWAP)
+  const bf = require('../src/utils/biasFlip.js'); const t = bf.createBiasTracker(); const T = Date.UTC(2026, 11, 1, 18, 30);   // 00:00 IST 2 Dec
+  const closed = t.update({ dayKey: '2026-12-02', live: false, nifty: 25890, vwap: 25950 }, T);
+  const vw = (closed.factors || closed.list || []).find(f => f.key === 'vwap');
+  require('assert').ok(vw && vw.side === -1 && vw.sinceMs === null, 'closed: side kept, no since');
+  const live = t.update({ dayKey: '2026-12-02', live: true, nifty: 25690, vwap: 25730 }, T + 9.3 * 3600000);
+  const vw2 = (live.factors || live.list || []).find(f => f.key === 'vwap');
+  require('assert').ok(vw2.sinceMs === T + 9.3 * 3600000, 'first live reading stamps since'); console.log('biasFlip since ok'); }

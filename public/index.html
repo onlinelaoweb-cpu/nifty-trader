@@ -5950,7 +5950,7 @@ function renderInsightsHero(s) {
 // ─── AI INSIGHTS TAB ──────────────────────────────────────────────────────
 // ── Bias Flip Watch (30 Oct) — display only ──────────────────────────────────
 let _bfLast = null, _bfRecvAt = 0, _bfSeenEvent = null;
-function _bfTime(ms) { try { return new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return '--'; } }
+function _bfTime(ms) { if (ms == null || !(ms > 0)) return ''; try { return new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return '--'; } }
 function renderBiasFlip(b) {
   if (b) { _bfLast = b; _bfRecvAt = Date.now(); }
   b = _bfLast;
