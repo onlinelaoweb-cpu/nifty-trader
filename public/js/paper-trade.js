@@ -344,7 +344,8 @@
     var spot = n(chain.spot) || lastPrice || 0, q = String(search || '').replace(/[^0-9]/g, ''), h = [], placed = false, any = false;
     var gNow = Date.now();
     chain.rows.forEach(function (r, ri) {
-      var sus = suspect(chain.rows, ri, spot), gc = sus.ce ? null : strikeGuide(chain, 'CE', r.k, gNow), gp = sus.pe ? null : strikeGuide(chain, 'PE', r.k, gNow);
+      // Pre-open / closed: option LTPs are the last close while spot is the indicative price, so '?' and SASTA/MEHENGA would just flag that gap. Only judge quotes while trading.
+      var liveNow = marketLive(lastS), sus = liveNow ? suspect(chain.rows, ri, spot) : { ce: false, pe: false }, gc = (!liveNow || sus.ce) ? null : strikeGuide(chain, 'CE', r.k, gNow), gp = (!liveNow || sus.pe) ? null : strikeGuide(chain, 'PE', r.k, gNow);
       if (q && String(r.k).indexOf(q) < 0) return;
       any = true;
       if (!placed && !q && r.k > spot) { h.push('<div class="ptx-atm" id="pt-atm"><span>' + (spot > 0 ? spot.toFixed(2) : '--') + '</span></div>'); placed = true; }

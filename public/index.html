@@ -8060,6 +8060,9 @@ function renderPulse(s, bulletScore) {
         cls = it.state === 'pass' ? 'bull' : it.state === 'fail' ? 'bear' : 'neu';
         // MTF 'pass' only means "all TFs agree" - the direction decides the colour (aligned DOWN is bearish)
         if (id === 'cl-mtf' && it.state === 'pass') cls = (s.mtf && s.mtf.signal === 'BUY PUT') ? 'bear' : 'bull';
+        // 3 Dec: ADX measures strength, not direction. The tally counted CHOP (<20) as a BEAR vote ("Khilaf: adx") while the score gives it 0, and counted a strong ADX as BULL even when DI- led.
+        // Same rule as the score: <25 = neutral; >=25 votes with the DI side.
+        if (id === 'cl-adx') cls = it.state === 'pass' ? ((s.adx && s.adx.diPlus > s.adx.diMinus) ? 'bull' : 'bear') : 'neu';
         val = _pulseShort(id, s, it); full = it.text;
       }
     }
