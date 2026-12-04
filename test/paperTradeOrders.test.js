@@ -83,3 +83,22 @@ console.log('paperTrade orders tests passed');
   const ch = { ok: true, spot: 25800, atm: 25800, expiry: '2026-12-04', rows };
   const w = P.strikeGuide(ch, 'PE', 25400, now); assert.ok(w.wing && w.tag === null, 'wing no tag'); assert.ok(P.strikeGuide(ch, 'CE', 26000, now).tag === 'FAIR');
   console.log('wing ok'); }
+
+// 4 Dec — live-feel helpers (display only)
+{
+  assert.strictEqual(P.flashDir(100, 101), 1); assert.strictEqual(P.flashDir(100, 99.5), -1); assert.strictEqual(P.flashDir(100, 100), 0);
+  assert.strictEqual(P.flashDir(undefined, 100), 0); assert.strictEqual(P.flashDir(null, 100), 0); assert.strictEqual(P.flashDir(100, NaN), 0);
+  assert.strictEqual(P.fmtD(0.65), '▲0.65'); assert.strictEqual(P.fmtD(-2.5), '▼2.50'); assert.strictEqual(P.fmtD(1250), '▲1250');
+  let h = P.histPush([], 1000, 170); h = P.histPush(h, 2000, 170);   // same price within 60 s -> not stored twice
+  assert.strictEqual(h.length, 1); h = P.histPush(h, 62000, 170); assert.strictEqual(h.length, 2, 'same price after 60 s is kept');
+  h = P.histPush(h, 63000, 0); assert.strictEqual(h.length, 2, 'zero premium ignored');
+  let big = []; for (let i = 0; i < 300; i++) big = P.histPush(big, i * 61000, 100 + (i % 7), 240); assert.strictEqual(big.length, 240, 'history capped');
+  const stx = P.blank(), cx = { spot: 25700, lot: 65, expiry: '2026-12-08', rows: [{ k: 25700, ce: 172.35, pe: 140 }] };
+  const r = P.openOption(stx, { opt: 'CE', strike: 25700, chain: cx, spot: 25700, lots: 4, now: Date.parse('2026-12-04T12:29:00+05:30') });
+  assert.ok(r.ok); const t = stx.open[0];
+  const arr = [[t.entryTs + 60000, 175], [t.entryTs + 120000, 168], [t.entryTs + 180000, 170.25]];
+  const hs = P.histStats(t, arr); assert.ok(hs.best > 0 && hs.worst < 0 && hs.best > hs.worst, 'best>0 (175 > entry) and worst<0 (168 < entry)');
+  const svg = P.sparkSvg(t, arr, 120, 28); assert.ok(/^<svg/.test(svg) && /<path/.test(svg) && svg.indexOf('#e8472f') >= 0 || svg.indexOf('#12a65a') >= 0);
+  assert.strictEqual(P.sparkSvg(t, [], 120, 28), '', 'too few points -> no chart');
+  console.log('live-feel ok');
+}
