@@ -92,6 +92,23 @@ function readFactors(inp, nowMs) {
     return out;
 }
 
+// 4 Dec: Order Flow bars come from tickFlowLab, where "partial" = fewer than 15 minutes of data. That counted the minute still forming, so a
+// 15-min bar was treated as finished ~1 minute BEFORE its real end (12:00 bar counted at 12:14, stamped "PUT 12:14"), and a bar that missed one
+// quiet minute stayed "partial" forever. Here a bar is finished only once its 15 minutes of clock time are over (and it has >= 10 minutes of data).
+// minsIST = minutes since midnight IST. Display-only input to Bias Flip Watch; the Order Flow card itself is untouched.
+function completedBars(bars, minsIST, barMin = 15, minData = 10) {
+    if (!Array.isArray(bars)) return [];
+    return bars.map(b => {
+        if (!b || typeof b.label !== 'string') return b;
+        const m = /^(\d{1,2}):(\d{2})$/.exec(b.label);
+        if (!m) return b;
+        const endMin = Number(m[1]) * 60 + Number(m[2]) + barMin;
+        const over = endMin <= minsIST;
+        const enough = Number.isFinite(Number(b.minutes)) ? Number(b.minutes) >= minData : true;
+        return Object.assign({}, b, { partial: !(over && enough) });
+    });
+}
+
 function createBiasTracker() {
     let day = '';
     let bias = 'NEUTRAL', biasSince = null, pending = null, pendingN = 0;
@@ -170,4 +187,4 @@ function createBiasTracker() {
     return { update };
 }
 
-module.exports = { readFactors, createBiasTracker, FACTOR_DEFS, ENTER, EXIT, DEBOUNCE };
+module.exports = { completedBars, readFactors, createBiasTracker, FACTOR_DEFS, ENTER, EXIT, DEBOUNCE };

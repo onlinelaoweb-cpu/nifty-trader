@@ -114,3 +114,19 @@ console.log('biasFlip tests passed');
   const live = t.update({ dayKey: '2026-12-02', live: true, nifty: 25690, vwap: 25730 }, T + 9.3 * 3600000);
   const vw2 = (live.factors || live.list || []).find(f => f.key === 'vwap');
   require('assert').ok(vw2.sinceMs === T + 9.3 * 3600000, 'first live reading stamps since'); console.log('biasFlip since ok'); }
+
+// 4 Dec: completedBars — a 15-min bar is finished only after its clock time is over
+{
+    const { completedBars } = require('../src/utils/biasFlip');
+    const bars = [{ label: '11:45', minutes: 15, delta: -10 }, { label: '12:00', minutes: 15, delta: -42 }, { label: '12:15', minutes: 6, delta: 5 }];
+    const at1214 = completedBars(bars, 12 * 60 + 14).map(b => b.partial);
+    const at1215 = completedBars(bars, 12 * 60 + 15).map(b => b.partial);
+    if (JSON.stringify(at1214) !== '[false,true,true]') throw new Error('12:14 -> 12:00 bar must still be partial: ' + at1214);
+    if (JSON.stringify(at1215) !== '[false,false,true]') throw new Error('12:15 -> 12:00 bar complete, 12:15 bar partial: ' + at1215);
+    const gap = completedBars([{ label: '10:00', minutes: 14, delta: 1 }], 10 * 60 + 20)[0];
+    if (gap.partial) throw new Error('bar that missed 1 quiet minute must count once over');
+    const thin = completedBars([{ label: '10:00', minutes: 4, delta: 1 }], 10 * 60 + 20)[0];
+    if (!thin.partial) throw new Error('bar with <10 minutes of data stays partial');
+    if (completedBars(null, 0).length !== 0) throw new Error('non-array safe');
+    console.log('completedBars ok');
+}

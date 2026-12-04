@@ -16585,7 +16585,7 @@ function startPollingIntervals() {
                         const ist = getIST(), mins = ist.getHours() * 60 + ist.getMinutes(), dow = ist.getDay();   // getIST() carries IST in its local fields
                         const live = dow >= 1 && dow <= 5 && mins >= 9 * 60 + 15 && mins <= 15 * 60 + 30;
                         let bars = [];
-                        try { const lp = _tickFlowLab && _tickFlowLab.livePayload(); if (lp && lp.success && Array.isArray(lp.bars)) bars = lp.bars; } catch (e) { /* none */ }
+                        try { const lp = _tickFlowLab && _tickFlowLab.livePayload(); if (lp && lp.success && Array.isArray(lp.bars)) bars = require('./src/utils/biasFlip').completedBars(lp.bars, mins); } catch (e) { /* none */ }
                         const m = marketState;
                         m.biasFlip = biasTracker.update({
                             dayKey: ist.getFullYear() + '-' + String(ist.getMonth() + 1).padStart(2, '0') + '-' + String(ist.getDate()).padStart(2, '0'), live,
