@@ -18,40 +18,40 @@
 // Classic-vs-live measurement is running).
 
 const NIFTY_WEIGHTS = {
-    asOf: '2026-10-30',
-    source: 'NSE Indices Nifty 50 factsheet, 30 Oct 2026',
+    asOf: '2026-11-30',
+    source: 'NSE Indices Nifty 50 factsheet, 30 Nov 2026',
     staleAfterDays: 45,
     top10: [
-        { symbol: 'HDFCBANK',   yahoo: 'HDFCBANK.NS',   name: 'HDFC Bank',      sector: 'Financial Services',          weight: 9.95 },
-        { symbol: 'ICICIBANK',  yahoo: 'ICICIBANK.NS',  name: 'ICICI Bank',     sector: 'Financial Services',          weight: 9.39 },
-        { symbol: 'RELIANCE',   yahoo: 'RELIANCE.NS',   name: 'Reliance',       sector: 'Oil, Gas & Consumable Fuels', weight: 7.30 },
-        { symbol: 'BHARTIARTL', yahoo: 'BHARTIARTL.NS', name: 'Bharti Airtel',  sector: 'Telecommunication',           weight: 5.63 },
-        { symbol: 'LT',         yahoo: 'LT.NS',         name: 'L&T',            sector: 'Construction',                weight: 4.25 },
-        { symbol: 'INFY',       yahoo: 'INFY.NS',       name: 'Infosys',        sector: 'Information Technology',      weight: 3.92 },
-        { symbol: 'SBIN',       yahoo: 'SBIN.NS',       name: 'SBI',            sector: 'Financial Services',          weight: 3.73 },
-        { symbol: 'AXISBANK',   yahoo: 'AXISBANK.NS',   name: 'Axis Bank',      sector: 'Financial Services',          weight: 3.28 },
-        { symbol: 'KOTAKBANK',  yahoo: 'KOTAKBANK.NS',  name: 'Kotak Bank',     sector: 'Financial Services',          weight: 3.19 },
-        { symbol: 'BAJFINANCE', yahoo: 'BAJFINANCE.NS', name: 'Bajaj Finance',  sector: 'Financial Services',          weight: 2.40 },   // 30 Oct: replaces M&M in the top 10
+        { symbol: 'HDFCBANK',   yahoo: 'HDFCBANK.NS',   name: 'HDFC Bank',      sector: 'Financial Services',          weight: 11.09 },
+        { symbol: 'ICICIBANK',  yahoo: 'ICICIBANK.NS',  name: 'ICICI Bank',     sector: 'Financial Services',          weight: 9.99 },
+        { symbol: 'RELIANCE',   yahoo: 'RELIANCE.NS',   name: 'Reliance',       sector: 'Oil, Gas & Consumable Fuels', weight: 7.65 },
+        { symbol: 'BHARTIARTL', yahoo: 'BHARTIARTL.NS', name: 'Bharti Airtel',  sector: 'Telecommunication',           weight: 5.40 },
+        { symbol: 'LT',         yahoo: 'LT.NS',         name: 'L&T',            sector: 'Construction',                weight: 4.07 },
+        { symbol: 'SBIN',       yahoo: 'SBIN.NS',       name: 'SBI',            sector: 'Financial Services',          weight: 3.98 },
+        { symbol: 'INFY',       yahoo: 'INFY.NS',       name: 'Infosys',        sector: 'Information Technology',      weight: 3.46 },
+        { symbol: 'AXISBANK',   yahoo: 'AXISBANK.NS',   name: 'Axis Bank',      sector: 'Financial Services',          weight: 3.31 },
+        { symbol: 'KOTAKBANK',  yahoo: 'KOTAKBANK.NS',  name: 'Kotak Bank',     sector: 'Financial Services',          weight: 3.12 },
+        { symbol: 'M&M',        yahoo: 'M&M.NS',        name: 'M&M',            sector: 'Automobile and Auto Components', weight: 2.59 },   // 30 Nov: M&M back in the top 10 (Bajaj Finance out)
     ],
     // `indexKey` = key in marketState.global.sectors (the live sector index the app already
     // fetches) used ONLY to show an approximate live move for that sector. Where the app's
     // index is not the same basket as NSE's sector, `proxy` says so — the number is then "~".
     sectors: [
-        { name: 'Financial Services',             weight: 37.13, indexKey: 'bankNifty',   proxy: 'Nifty Bank (banks only — NBFCs/insurers/BSE not included)' },
-        { name: 'Oil, Gas & Consumable Fuels',    weight: 9.00 },
-        { name: 'Information Technology',         weight: 8.80,  indexKey: 'niftyIT' },
-        { name: 'Automobile and Auto Components', weight: 6.28,  indexKey: 'niftyAuto' },
-        { name: 'Fast Moving Consumer Goods',     weight: 5.36,  indexKey: 'niftyFMCG' },
-        { name: 'Telecommunication',              weight: 5.63 },
-        { name: 'Metals & Mining',                weight: 4.45,  indexKey: 'niftyMetal' },
-        { name: 'Healthcare',                     weight: 4.68,  indexKey: 'niftyPharma', proxy: 'Nifty Pharma (hospitals not included)' },
-        { name: 'Construction',                   weight: 4.25 },
-        { name: 'Consumer Services',              weight: 3.28 },
-        { name: 'Consumer Durables',              weight: 2.70 },
-        { name: 'Power',                          weight: 2.53 },
-        { name: 'Services',                       weight: 2.39 },
-        { name: 'Construction Materials',         weight: 2.28 },
-        { name: 'Capital Goods',                  weight: 1.24 },
+        { name: 'Financial Services',             weight: 39.18, indexKey: 'bankNifty',   proxy: 'Nifty Bank (banks only — NBFCs/insurers/BSE not included)' },
+        { name: 'Oil, Gas & Consumable Fuels',    weight: 9.15 },
+        { name: 'Information Technology',         weight: 7.91,  indexKey: 'niftyIT' },
+        { name: 'Automobile and Auto Components', weight: 6.41,  indexKey: 'niftyAuto' },
+        { name: 'Fast Moving Consumer Goods',     weight: 5.44,  indexKey: 'niftyFMCG' },
+        { name: 'Telecommunication',              weight: 5.40 },
+        { name: 'Metals & Mining',                weight: 4.05,  indexKey: 'niftyMetal' },
+        { name: 'Healthcare',                     weight: 4.52,  indexKey: 'niftyPharma', proxy: 'Nifty Pharma (hospitals not included)' },
+        { name: 'Construction',                   weight: 4.07 },
+        { name: 'Consumer Services',              weight: 3.20 },
+        { name: 'Consumer Durables',              weight: 2.56 },
+        { name: 'Power',                          weight: 2.37 },
+        { name: 'Services',                       weight: 2.26 },
+        { name: 'Construction Materials',         weight: 2.27 },
+        { name: 'Capital Goods',                  weight: 1.22 },
     ],
 };
 
