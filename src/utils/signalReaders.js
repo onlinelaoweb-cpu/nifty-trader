@@ -648,6 +648,16 @@ function buildSetupDNA(signal, marketState) {
     return tags.slice(0, 4).join(' + ');
 }
 
+// A chain LTP is usable as an entry premium only if it is positive, not below the option's intrinsic value (a real quote cannot be),
+// and the chain snapshot is not stale. ageSec null = unknown age (allowed, as before).
+function isSaneChainPremium(type, spot, strike, ltp, ageSec) {
+    if (!(ltp > 0)) return false;
+    const intrinsic = type === 'CE' ? Math.max(0, spot - strike) : Math.max(0, strike - spot);
+    if (intrinsic > 0 && ltp < intrinsic * 0.9 - 1) return false;
+    if (ageSec != null && ageSec > 180) return false;
+    return true;
+}
+
 function pickStrikeAndPremium(signal, nifty, vix, pcrState, marketState) {
     if (!nifty || nifty <= 0) return null;
     const effectiveVix = vix || 15;
@@ -673,7 +683,11 @@ function pickStrikeAndPremium(signal, nifty, vix, pcrState, marketState) {
     if (pcrState?.records?.length) {
         const rec = pcrState.records.find(r => r.strikePrice === strike);
         const liveLtp = type === 'CE' ? rec?.CE?.lastPrice : rec?.PE?.lastPrice;
-        if (liveLtp > 0) { entryPremium = liveLtp; premiumSource = 'live'; }
+        const chainAgeSec = pcrState?.fetchedAt ? (Date.now() - new Date(pcrState.fetchedAt).getTime()) / 1000 : null;
+        // 9 Dec: a tracked BUY CALL 25950CE got entry Rs 2.85 with spot 25961 (intrinsic alone is 11, chain was ~228) - the chain row
+        // held a stale/wrong LTP right after the weekly roll. A chain price below intrinsic, or a chain older than 3 min, is not used;
+        // the Black-Scholes estimate below takes over (premiumSource then reads 'bs').
+        if (isSaneChainPremium(type, nifty, strike, liveLtp, chainAgeSec)) { entryPremium = liveLtp; premiumSource = 'live'; }
     }
     if (premiumSource === 'live' && pcrState?.fetchedAt) {
         premiumAgeSec = Math.round((Date.now() - new Date(pcrState.fetchedAt).getTime()) / 1000);
@@ -798,5 +812,5 @@ module.exports = {
     computeTrapZone, computeDynamicLevelsState, computeContradictionScore,
     checkAgreementSequence, computeTrendConviction, computeMarketRegime,
     computeDataHealth, computeEventCountdown, computeProbabilityEngine,
-    buildSetupDNA, pickStrikeAndPremium, vixTier, computeKnownEventGuard, expiryLateCap,
+    buildSetupDNA, pickStrikeAndPremium, isSaneChainPremium, vixTier, computeKnownEventGuard, expiryLateCap,
 };

@@ -1539,6 +1539,14 @@ function combineSignals(indicators, opts) {
         if (!sweep.detected || sweep.strength < 2) {
             marketState.qualityGate = { mtfAligned:false, rsiClean:true, safeWindow:false, vixSafe:true, adxTrend:true, srClear:true, passed:false };
             marketState.engineChecklist = null;   // standard checklist doesn't apply in the theta-zone sweep path — see fire branch below for why
+            // 9 Dec: this early return skipped the display-only readers further down, so during the 09:15-10:00 gap-fill window the Insights
+            // cards (Contradiction, Trend conviction, Market Health label, Disha split) stayed frozen on the PREVIOUS day's close
+            // ("Below POC" with spot above POC). Refresh them here too. They only feed Insights/log tags; the signal is WAIT either way.
+            try {
+                marketState.contradictionScore = computeContradictionScore(marketState);
+                marketState.agreementSequence  = { passed: true, failedAt: null, steps: [] };   // no BUY CALL/PUT in play -> nothing to check
+                marketState.trendConviction    = computeTrendConviction(marketState);
+            } catch (e) { /* display only - never block */ }
             return {
                 signal     : 'WAIT',
                 confidence : 0,

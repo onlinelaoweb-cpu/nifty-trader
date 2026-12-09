@@ -307,12 +307,28 @@
     var last = arr[arr.length - 1]; if (last && last[1] === m && ts - last[0] < 60000) return arr;
     arr.push([ts, m]); while (arr.length > (max || 240)) arr.shift(); return arr;
   }
-  function histStats(t, arr) {   // best / worst rupee P&L this trade has shown since it was opened (only while this page was watching)
+  // 9 Dec: one bad chain sample (premium ~134 below entry five minutes after buying) was stored and showed "Low -43,599". A sample that sits
+  // >30% away from its neighbours while the neighbours agree with each other (within 15%) is a glitch, not a move: drop it (display only).
+  function histClean(arr, ref) {
+    arr = Array.isArray(arr) ? arr : []; if (arr.length < 2) return arr;
+    function far(a, b) { return !(a > 0 && b > 0) || Math.abs(a - b) / b > 0.30; }
+    function near(a, b) { return a > 0 && b > 0 && Math.abs(a - b) / b <= 0.15; }
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var v = arr[i][1], p = i > 0 ? arr[i - 1][1] : null, nx = i < arr.length - 1 ? arr[i + 1][1] : null, bad = false;
+      if (p !== null && nx !== null) bad = far(v, p) && far(v, nx) && near(p, nx);
+      else if (nx !== null) bad = far(v, nx) && (ref > 0 ? !far(nx, ref) || near(nx, ref) : true);   // first sample vs the next one
+      if (!bad) out.push(arr[i]);
+    }
+    return out;
+  }
+  function histStats(t, arr) {
+    arr = histClean(arr, t && t.entry);   // best / worst rupee P&L this trade has shown since it was opened (only while this page was watching)
     var best = null, worst = null; (arr || []).forEach(function (q) { var r = trRs(t, q[1]); if (best === null || r > best) best = r; if (worst === null || r < worst) worst = r; });
     return best === null ? null : { best: best, worst: worst };
   }
   function sparkSvg(t, arr, w, h) {
-    var pts = [[t.entryTs, t.entry]].concat(arr || []); if (pts.length < 3) return '';
+    var pts = [[t.entryTs, t.entry]].concat(histClean(arr, t.entry)); if (pts.length < 3) return '';
     var lo = Infinity, hi = -Infinity; pts.forEach(function (q) { if (q[1] < lo) lo = q[1]; if (q[1] > hi) hi = q[1]; });
     if (!(hi > lo)) { hi = lo + 0.5; lo = lo - 0.5; }
     var t0 = pts[0][0], t1 = pts[pts.length - 1][0], dt = Math.max(1, t1 - t0), pad = 2;
@@ -636,7 +652,7 @@
       redrawIfIdle();
     } catch (e) { try { console.warn('[PaperTrade]', e && e.message); } catch (_) {} }
   }
-  var api = { flashDir: flashDir, fmtD: fmtD, histPush: histPush, histStats: histStats, sparkSvg: sparkSvg, strikeGuide: strikeGuide, suspect: suspect, tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
+  var api = { flashDir: flashDir, histClean: histClean, fmtD: fmtD, histPush: histPush, histStats: histStats, sparkSvg: sparkSvg, strikeGuide: strikeGuide, suspect: suspect, tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PaperTrade = api;
 })(typeof window !== 'undefined' ? window : this);
