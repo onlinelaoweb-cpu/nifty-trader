@@ -72,7 +72,14 @@
   function premFor(chain, opt, k, exp) {
     if (!chain || !Array.isArray(chain.rows)) return null;
     if (exp && chain.expiry && exp !== chain.expiry) return null;   // the chain shows another expiry now: this contract is not in it
-    for (var i = 0; i < chain.rows.length; i++) { var r = chain.rows[i]; if (r.k === k) { var v = opt === 'CE' ? r.ce : r.pe; return v > 0 ? v : null; } }
+    for (var i = 0; i < chain.rows.length; i++) { var r = chain.rows[i]; if (r.k === k) {
+      var v = opt === 'CE' ? r.ce : r.pe;
+      if (!(v > 0)) return null;
+      // A premium below the option's own intrinsic value (same snapshot spot, 3 pt tolerance) is a stale/bad quote: never fill, mark or trigger from it
+      var sp = n(chain.spot);
+      if (sp > 0 && v < (opt === 'CE' ? sp - k : k - sp) - 3) return null;
+      return v;
+    } }
     return null;
   }
   function markOf(t, c) { if (t.opt) { var v = premFor(c.chain, t.opt, t.strike, t.expiry); return v > 0 ? v : (n(t.lastLtp) > 0 ? n(t.lastLtp) : null); } return n(c.nifty) > 0 ? n(c.nifty) : null; }

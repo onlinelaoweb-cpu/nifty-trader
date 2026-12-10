@@ -29,4 +29,13 @@ assert.deepStrictEqual(PT.histClean(null, 1), []);
 const t = { side: 'BUY', entry: 223.3, qty: 325, opt: true };
 const st1 = PT.histStats(t, h(89, 225, 226, 224, 228));
 assert.ok(st1 && st1.worst > -20000, 'worst P&L no longer shows the glitch, got ' + (st1 && st1.worst));
+
+// paper-trade fills: a premium below intrinsic (10 Dec: 25950 PE filled at 158.1 with spot ~25766) must not be used
+const mk = (spot, rows) => ({ spot, expiry: '2026-12-15', rows });
+const chainBad = mk(25766, [{ k: 25950, ce: 91, pe: 158.1 }, { k: 25750, ce: 175, pe: 146 }, { k: 26000, ce: 76, pe: 297 }]);
+assert.strictEqual(PT.premFor(chainBad, 'PE', 25950, '2026-12-15'), null, 'PE below intrinsic -> no premium');
+assert.strictEqual(PT.premFor(chainBad, 'PE', 25750, '2026-12-15'), 146, 'OTM PE fine');
+assert.strictEqual(PT.premFor(chainBad, 'CE', 25750, '2026-12-15'), 175, 'ITM CE above intrinsic fine');
+assert.strictEqual(PT.premFor(chainBad, 'PE', 26000, '2026-12-15'), 297, 'ITM PE above intrinsic fine');
+assert.strictEqual(PT.premFor(mk(0, [{ k: 25950, ce: 1, pe: 158.1 }]), 'PE', 25950, ''), 158.1, 'no spot in chain: unchanged behaviour');
 console.log('liveGuards OK');
