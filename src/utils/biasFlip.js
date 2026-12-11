@@ -59,7 +59,12 @@ function readFactors(inp, nowMs) {
             : pt === 'FALLING' ? { side: -1, note: 'PCR neeche gir raha' } : { side: 0, note: 'PCR flat' };
 
     const oi = sideFromText(inp.oiSignal);
-    out.oiFlow = { side: oi, note: oi > 0 ? 'put writing / call unwinding' : oi < 0 ? 'call writing / put unwinding' : 'OI shaant' };
+    // 11 Dec: say WHICH one happened (and the OI change) when the OI engine's label tells us; keep the old two-in-one wording as fallback
+    const oiLbl = typeof inp.oiLabel === 'string' ? inp.oiLabel : '';
+    const kind = oiLbl.match(/(Put writing|Call writing|Call unwinding|Put unwinding|Both writing)/i);
+    const dPE = oiLbl.match(/PE OI Δ([+-]?\d+K)/), dCE = oiLbl.match(/CE OI Δ([+-]?\d+K)/);
+    const specific = kind ? kind[1].toLowerCase() + (dPE && dCE ? ` (PE ${dPE[1]} · CE ${dCE[1]})` : '') : '';
+    out.oiFlow = { side: oi, note: oi === 0 ? 'OI shaant' : (specific || (oi > 0 ? 'put writing / call unwinding' : 'call writing / put unwinding')) };
 
     const em = sideFromText(inp.earlyMomSignal);
     out.earlyMom = { side: em, note: em ? `radar ${sideWord(em)}` : 'radar neutral' };

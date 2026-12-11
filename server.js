@@ -16599,7 +16599,7 @@ function startPollingIntervals() {
                             dayKey: ist.getFullYear() + '-' + String(ist.getMonth() + 1).padStart(2, '0') + '-' + String(ist.getDate()).padStart(2, '0'), live,
                             nifty: m.nifty, vwap: m.vwap,
                             pcrTrend: m.pcrSlope && m.pcrSlope.trend, earlyMomSignal: m.earlyMom && m.earlyMom.signal,
-                            oiSignal: m.oiBuildup && m.oiBuildup.signal, mtfSignal: m.mtf && m.mtf.signal, engineSignal: m.signal,
+                            oiSignal: m.oiBuildup && m.oiBuildup.signal, oiLabel: m.oiBuildup && m.oiBuildup.label, mtfSignal: m.mtf && m.mtf.signal, engineSignal: m.signal,
                             bosEvent: m.physicsOfTrading && m.physicsOfTrading.bosChoch && m.physicsOfTrading.bosChoch.event,
                             brahmastra: m.lastBrahmastra || null, orderFlowBars: bars,
                         }, Date.now());

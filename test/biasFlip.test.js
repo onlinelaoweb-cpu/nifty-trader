@@ -20,6 +20,15 @@ assert.strictEqual(f.orderFlow.side, 0);                                   // ti
 assert.strictEqual(readFactors({ ...base, pcrTrend: 'RISING' }, T0).pcr.side, 1);
 assert.strictEqual(readFactors({ ...base, pcrTrend: 'FALLING' }, T0).pcr.side, -1);
 assert.strictEqual(readFactors({ ...base, oiSignal: 'BULL' }, T0).oiFlow.side, 1);
+// 11 Dec: the OI row names what actually happened when the OI engine label says so
+{
+    const f = readFactors({ ...base, oiSignal: 'BULL', oiLabel: 'PE OI Δ+168K | CE OI Δ-62K (last 30s) — Call unwinding ✅' }, T0).oiFlow;
+    assert.strictEqual(f.side, 1); assert.strictEqual(f.note, 'call unwinding (PE +168K · CE -62K)');
+    const g = readFactors({ ...base, oiSignal: 'BEAR', oiLabel: 'PE OI Δ-90K | CE OI Δ+10K — Put unwinding ⚠️' }, T0).oiFlow;
+    assert.strictEqual(g.note, 'put unwinding (PE -90K · CE +10K)');
+    assert.strictEqual(readFactors({ ...base, oiSignal: 'BULL' }, T0).oiFlow.note, 'put writing / call unwinding', 'no label: old wording');
+    assert.strictEqual(readFactors({ ...base, oiSignal: 'NEUTRAL', oiLabel: 'x — Low OI activity / mixed' }, T0).oiFlow.note, 'OI shaant');
+}
 assert.strictEqual(readFactors({ ...base, earlyMomSignal: 'BEAR' }, T0).earlyMom.side, -1);
 assert.strictEqual(readFactors({ ...base, nifty: 23000, vwap: 22962 }, T0).vwap.side, 1);
 assert.strictEqual(readFactors({ ...base, nifty: 22962, vwap: 22962 }, T0).vwap.side, 0);
