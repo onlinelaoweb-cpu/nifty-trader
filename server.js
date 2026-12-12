@@ -16292,6 +16292,7 @@ app.get('/api/db-size', requireToken, async (req, res) => {
 // ── Auto Journal (10 Oct) — strategy-wise paper trades logged automatically from every signal; read-only for the UI ──
 let _autoJournal = null;
 let _atrShadow = null;
+let _fallbackBook = null;     // 12 Dec — latest Sahi/Fyers order book (display only; feeds the Bias Flip 'Order Book' row)
 let _tickFlowLab = null;      // 17 Oct — record-only; created ~25s after boot, only if TICKFLOW_LAB=true
 let _lastAngelAuth = null;
 // 26 Oct — any fresh Angel login (boot, or the app's own socket reconnect) is handed to the order-flow lab too
@@ -16570,7 +16571,7 @@ function startPollingIntervals() {
                             { name: 'fyers', fetch: () => { const n = require('./src/api/nseData'); return n.fetchFyersDepth(n.getCurrentFyersFutSymbol()); } } ],
                         isLive: () => isMarketOpen(), hasClients: () => _sseClients.size > 0,
                         angelFresh: () => { const b = _tickFlowLab && _tickFlowLab._state && _tickFlowLab._state.book; return !!(b && Date.now() - b.at <= 30000); },
-                        broadcast: (ev, data) => sseBroadcast(ev, data), log: m => console.log(m) });
+                        broadcast: (ev, data) => { try { if (ev === 'orderbook' && data && data.book) _fallbackBook = { bidPct: data.book.bidPct, at: Date.now() }; } catch (e) { /* display only */ } sseBroadcast(ev, data); }, log: m => console.log(m) });
                     bookFB.start();
                     setTimeout(() => require('./src/utils/bookFallback').probeSahiFutures(require('axios'), m => console.log(m)), 90 * 1000);
                 } catch (e) { console.warn('[BookFB] start failed:', e.message); }
@@ -16607,7 +16608,13 @@ function startPollingIntervals() {
                         let bars = [];
                         try { const lp = _tickFlowLab && _tickFlowLab.livePayload(); if (lp && lp.success && Array.isArray(lp.bars)) bars = require('./src/utils/biasFlip').completedBars(lp.bars, mins); } catch (e) { /* none */ }
                         const m = marketState;
+                        let bookBidPct = null;   // 12 Dec — Order Book factor: Angel's own book first, else the latest Sahi/Fyers fallback book (only exists while a dashboard is open)
+                        try {
+                            const ab = _tickFlowLab && _tickFlowLab._state && tickFlowLib.bookCard(_tickFlowLab._state.book, Date.now());
+                            if (ab) bookBidPct = ab.bidPct; else if (_fallbackBook && Date.now() - _fallbackBook.at <= 40000) bookBidPct = _fallbackBook.bidPct;
+                        } catch (e) { /* none */ }
                         m.biasFlip = biasTracker.update({
+                            bookBidPct,
                             dayKey: ist.getFullYear() + '-' + String(ist.getMonth() + 1).padStart(2, '0') + '-' + String(ist.getDate()).padStart(2, '0'), live,
                             nifty: m.nifty, vwap: m.vwap,
                             pcrTrend: m.pcrSlope && m.pcrSlope.trend, earlyMomSignal: m.earlyMom && m.earlyMom.signal,
@@ -16620,7 +16627,7 @@ function startPollingIntervals() {
                             const key = m.biasFlip.day + '#' + ev.id;
                             if (key !== _biasLoggedKey) {
                                 _biasLoggedKey = key;
-                                console.log(`🧭 [BiasFlip] ${ev.kind}: ${ev.from} → ${ev.to} | score ${ev.score}/9 | ${(ev.why || []).join(', ') || '-'} | nifty ${m.nifty} | breadth ${m.breadth && m.breadth.breadthSignal || '-'} ${m.breadth && m.breadth.advances != null ? m.breadth.advances + '↑' + m.breadth.declines + '↓' : ''}`);   // 3 Nov — breadth logged beside each event to test it as a factor over several days
+                                console.log(`🧭 [BiasFlip] ${ev.kind}: ${ev.from} → ${ev.to} | score ${ev.score}/${(m.biasFlip.factors || []).length || 10} | ${(ev.why || []).join(', ') || '-'} | nifty ${m.nifty} | breadth ${m.breadth && m.breadth.breadthSignal || '-'} ${m.breadth && m.breadth.advances != null ? m.breadth.advances + '↑' + m.breadth.declines + '↓' : ''}`);   // 3 Nov — breadth logged beside each event to test it as a factor over several days
                             }
                         }
                     } catch (e) { /* display only */ }

@@ -4,7 +4,7 @@
 // Reads a handful of things the app already computes, turns each into  +1 (bullish) / -1 (bearish) / 0,
 // adds them into one score, and tells the trader WHEN the market's bias switched (e.g. put bias -> bullish).
 //
-//   EARLY factors  (move first, noisier):  orderFlow, pcr, oiFlow, earlyMom, vwap
+//   EARLY factors  (move first, noisier):  orderFlow, orderBook, pcr, oiFlow, earlyMom, vwap
 //   CONFIRM factors (arrive later, firmer): mtfLead, brahmastra, structure, engine
 //
 // Bias is held with hysteresis so it does not flicker:  enter BULL/BEAR at |score| >= 3, leave only when it
@@ -18,6 +18,7 @@ const MAX_EVENTS = 20;
 
 const FACTOR_DEFS = [
     { key: 'orderFlow',  group: 'early',   label: 'Order Flow' },
+    { key: 'orderBook',  group: 'early',   label: 'Order Book' },
     { key: 'pcr',        group: 'early',   label: 'PCR trend' },
     { key: 'oiFlow',     group: 'early',   label: 'OI buildup' },
     { key: 'earlyMom',   group: 'early',   label: 'Early Momentum' },
@@ -53,6 +54,14 @@ function readFactors(inp, nowMs) {
         else if (a < 0 && b < 0 && net <= -10000) out.orderFlow = { side: -1, note: `last 2 bars sellers ${Math.round(net / 1000)}K` };
         else out.orderFlow = { side: 0, note: 'bars mixed / chhote' };
     } else out.orderFlow = { side: 0, note: 'bars abhi kam' };
+
+    // 12 Dec — Order Book: best-5 bid vs ask quantity on the NIFTY future (~30 s average, from the Angel feed or the Sahi/Fyers fallback).
+    // Bid >= 58% = +1, Ask >= 58% (bid <= 42%) = -1, in between 0. No fresh book = 0. Resting orders can be pulled, so this is a soft vote.
+    const bp = num(inp.bookBidPct);
+    out.orderBook = bp === null ? { side: 0, note: 'book abhi nahi' }
+        : bp >= 58 ? { side: 1, note: `bid ${Math.round(bp)}% / ask ${Math.round(100 - bp)}%` }
+        : bp <= 42 ? { side: -1, note: `bid ${Math.round(bp)}% / ask ${Math.round(100 - bp)}%` }
+        : { side: 0, note: `dono side barabar (${Math.round(bp)}/${Math.round(100 - bp)})` };
 
     const pt = str(inp.pcrTrend);
     out.pcr = pt === 'RISING' ? { side: 1, note: 'PCR upar chadh raha' }

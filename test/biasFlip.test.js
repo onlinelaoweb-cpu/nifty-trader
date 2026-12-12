@@ -139,3 +139,19 @@ console.log('biasFlip tests passed');
     if (completedBars(null, 0).length !== 0) throw new Error('non-array safe');
     console.log('completedBars ok');
 }
+
+// 12 Dec: Order Book factor (best-5 bid share, from Angel or the Sahi/Fyers fallback)
+{
+    const f = p => readFactors({ ...base, bookBidPct: p }, T0).orderBook;
+    assert.strictEqual(f(62).side, 1);   assert.strictEqual(f(62).note, 'bid 62% / ask 38%');
+    assert.strictEqual(f(58).side, 1);   assert.strictEqual(f(42).side, -1);
+    assert.strictEqual(f(36).side, -1);  assert.strictEqual(f(36).note, 'bid 36% / ask 64%');
+    assert.strictEqual(f(50).side, 0);   assert.strictEqual(f(57.9).side, 0);
+    assert.strictEqual(f(null).side, 0); assert.strictEqual(f(null).note, 'book abhi nahi');
+    assert.strictEqual(readFactors(base, T0).orderBook.side, 0, 'no input = no vote');
+    const out = createBiasTracker().update({ ...base, bookBidPct: 70 }, T0);
+    assert.strictEqual(out.factors.length, 10);
+    const ob = out.factors.find(x => x.key === 'orderBook');
+    assert.ok(ob && ob.group === 'early' && ob.side === 1);
+    console.log('orderBook factor ok');
+}
