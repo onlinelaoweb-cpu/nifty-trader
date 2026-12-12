@@ -16565,8 +16565,9 @@ function startPollingIntervals() {
                 // 12 Dec — order-book fallback (display only): Fyers market depth, used ONLY while Angel's own book is missing/stale during market hours
                 try {
                     const bookFB = require('./src/utils/bookFallback').createBookFallback({
-                        fetchDepth: sym => require('./src/api/nseData').fetchFyersDepth(sym),
-                        getSymbol: () => require('./src/api/nseData').getCurrentFyersFutSymbol(),
+                        sources: [
+                            { name: 'sahi',  fetch: () => sahiApi.getFutDepth() },     // first: Sahi (read-only token mints itself; 1 call/s limit is shared with the shadow throttle)
+                            { name: 'fyers', fetch: () => { const n = require('./src/api/nseData'); return n.fetchFyersDepth(n.getCurrentFyersFutSymbol()); } } ],
                         isLive: () => isMarketOpen(), hasClients: () => _sseClients.size > 0,
                         angelFresh: () => { const b = _tickFlowLab && _tickFlowLab._state && _tickFlowLab._state.book; return !!(b && Date.now() - b.at <= 30000); },
                         broadcast: (ev, data) => sseBroadcast(ev, data), log: m => console.log(m) });

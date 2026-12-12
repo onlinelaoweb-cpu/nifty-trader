@@ -1,38 +1,45 @@
 'use strict';
 // ── Order-book FALLBACK (12 Dec 2026) — DISPLAY ONLY ───────────────────────────────────────────────────────────────────────────
 // The Order Flow card's "order book" line normally comes from the Angel SnapQuote packets the tick-flow lab already reads.
-// If that book is missing or stale while the market is open (Angel feed down / depth not arriving), this module polls Fyers market depth
-// for the NIFTY futures instead (one REST call every ~6 s, only while a dashboard is open) and pushes it over the existing SSE stream.
+// If that book is missing or stale while the market is open (Angel feed down / depth not arriving), this module polls other brokers' market depth
+// for the NIFTY futures instead - first Sahi (token mints itself), then Fyers - one REST call every ~6 s, only while a dashboard is open, and pushes it over the existing SSE stream.
 // It never runs while Angel's book is fresh, never touches signals, gates, journal or the lab, and backs off after repeated failures.
 const { bookStep, bookCard } = require('./tickFlowLab');
 
-function createBookFallback({ fetchDepth, getSymbol, isLive, hasClients, angelFresh, broadcast, log = () => {}, now = () => Date.now(), everyMs = 6000, maxFails = 3, pauseMs = 5 * 60000 }) {
-    let book = null, fails = 0, pausedUntil = 0, usedLogged = false, timer = null, busy = false;
+// sources: [{ name, fetch }] tried in order (first that answers wins); each source has its own failure count and 5-min pause.
+function createBookFallback({ sources, isLive, hasClients, angelFresh, broadcast, log = () => {}, now = () => Date.now(), everyMs = 6000, maxFails = 3, pauseMs = 5 * 60000 }) {
+    let book = null, timer = null, busy = false, lastSource = null;
+    const st = new Map((sources || []).map(s => [s.name, { fails: 0, pausedUntil: 0, logged: false }]));
     async function tick() {
         if (busy) return false;
         try {
             const t = now();
             if (!isLive() || !hasClients()) return false;
-            if (angelFresh()) { book = null; return false; }          // Angel is fine -> Fyers is not called at all
-            if (t < pausedUntil) return false;
+            if (angelFresh()) { book = null; return false; }          // Angel is fine -> no fallback source is called at all
             busy = true;
-            const d = await fetchDepth(getSymbol());
-            if (!d) {
-                fails++;
-                if (fails >= maxFails) { pausedUntil = t + pauseMs; fails = 0; log('[BookFB] Fyers depth failed ' + maxFails + ' times - pausing 5 min'); }
+            for (const src of sources) {
+                const s = st.get(src.name);
+                if (t < s.pausedUntil) continue;
+                let d = null;
+                try { d = await src.fetch(); } catch (e) { d = null; }
+                if (!d) {
+                    s.fails++;
+                    if (s.fails >= maxFails) { s.pausedUntil = t + pauseMs; s.fails = 0; log('[BookFB] ' + src.name + ' depth failed ' + maxFails + ' times - pausing 5 min'); }
+                    continue;
+                }
+                s.fails = 0;
+                if (lastSource !== src.name) { if (lastSource !== null) book = null; lastSource = src.name; log('[BookFB] Angel order book missing - showing ' + src.name + ' depth instead'); }
+                book = bookStep(book, d, t);
+                const card = bookCard(book, t);
+                if (card) { broadcast('orderbook', { book: card, source: src.name }); return true; }
                 return false;
             }
-            fails = 0;
-            if (!usedLogged) { usedLogged = true; log('[BookFB] Angel order book missing - showing Fyers depth instead'); }
-            book = bookStep(book, d, t);
-            const card = bookCard(book, t);
-            if (card) { broadcast('orderbook', { book: card, source: 'fyers' }); return true; }
             return false;
         } catch (e) { return false; } finally { busy = false; }
     }
     function start() { if (!timer) timer = setInterval(() => { tick(); }, everyMs); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
-    return { tick, start, stop, _state: () => ({ book, fails, pausedUntil }) };
+    return { tick, start, stop, _state: () => ({ book, lastSource, st }) };
 }
 
 // One-off look at Sahi's public instrument file so a Sahi depth source can be wired later: logs the header and up to 3 NIFTY futures rows. No auth, no secrets.

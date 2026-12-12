@@ -131,11 +131,45 @@ async function loadScrip() {          // public file, no auth; cached per IST da
     const rows = parseCsv(String(r.data || ''));
     const idx = {};
     for (const x of rows) if (x.instrument_type === 'IDX') idx[(x.company_name || '').toLowerCase()] = Number(x.id);
-    _scrip = { at: _now(), rows: rows.length, indices: idx };
+    // 12 Dec — NIFTY index futures (instrument_type FUTIDX, underlying_symbol NIFTY, expiry_date dd-mm-yyyy) for the display-only order-book fallback
+    const futs = rows.filter(x => x.instrument_type === 'FUTIDX' && x.underlying_symbol === 'NIFTY').map(x => ({ id: Number(x.id), symbol: x.symbol, expiry: x.expiry_date })).filter(x => x.id > 0);
+    _scrip = { at: _now(), rows: rows.length, indices: idx, futs };
     return _scrip;
 }
 async function niftyIndexId() {
     try { const s = await loadScrip(); return s.indices['nifty 50'] || NIFTY_INDEX_ID_FALLBACK; } catch (e) { return NIFTY_INDEX_ID_FALLBACK; }
+}
+
+// pure: nearest NIFTY future whose expiry is today or later (expiry_date is dd-mm-yyyy; compared at the end of that IST day)
+function pickNiftyFut(futs, nowMs) {
+    let best = null;
+    for (const f of futs || []) {
+        const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(f.expiry || '').trim());
+        if (!m) continue;
+        const endMs = Date.UTC(+m[3], +m[2] - 1, +m[1], 23, 59, 59) - 330 * 60000;
+        if (endMs < nowMs) continue;
+        if (!best || endMs < best.endMs) best = { ...f, endMs };
+    }
+    return best;
+}
+// pure: Sahi quote (prices already in rupees) -> { bidQty5, askQty5, bid, ask } over the first five levels each side, or null
+function depthFromQuote(q) {
+    if (!q) return null;
+    const side = a => (a || []).slice(0, 5).filter(x => x && x.price > 0 && x.qty > 0);
+    const bids = side(q.bids), asks = side(q.asks);
+    if (!bids.length || !asks.length) return null;
+    const bid = Math.max(...bids.map(x => x.price)), ask = Math.min(...asks.map(x => x.price));
+    if (!(ask >= bid)) return null;
+    return { bidQty5: bids.reduce((a, x) => a + x.qty, 0), askQty5: asks.reduce((a, x) => a + x.qty, 0), bid, ask };
+}
+async function getFutDepth() {                  // display-only order-book fallback; null when not enabled / not found / any error
+    try {
+        if (!cfg().enabled || !isConfigured()) return null;
+        const f = pickNiftyFut((await loadScrip()).futs, _now());
+        if (!f) return null;
+        const q = await getQuotes([f.id]);
+        return depthFromQuote(q[f.id]);
+    } catch (e) { return null; }
 }
 
 // ── market data (all values converted from paise → rupees) ───────────────────
@@ -238,6 +272,6 @@ function startShadow(getState, opts) {
 
 module.exports = {
     isConfigured, mintToken, getLtp, getQuotes, getCandles, getExpiries, getOptionChain, chainStats,
-    parseCsv, loadScrip, niftyIndexId, startShadow, shadowSummary, status: () => ({ ...stats, tokenOk: !!(_tok && _tok.expMs > _now()), shadow: shadowSummary() }),
+    parseCsv, loadScrip, niftyIndexId, getFutDepth, pickNiftyFut, depthFromQuote, startShadow, shadowSummary, status: () => ({ ...stats, tokenOk: !!(_tok && _tok.expMs > _now()), shadow: shadowSummary() }),
     _t: { reset() { _tok = null; _mintBlockedUntil = 0; _mintInflight = null; for (const k of Object.keys(_lastCall)) delete _lastCall[k]; stats.mints = stats.mintFails = stats.calls = stats.httpErrors = 0; }, setClock(now, sleep) { _now = now; _sleep = sleep; } },
 };

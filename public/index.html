@@ -9097,7 +9097,7 @@ function _obRender(b, source) {
   const bk = document.getElementById('of-book');
   if (!bk || !b || b.bidPct == null) return;
   const lean = b.bidPct >= 58 ? ['Bid side bhaari — neeche khareedne wale zyada khade hain', 'var(--green)'] : (b.bidPct <= 42 ? ['Ask side bhaari — upar bechne wale zyada khade hain', 'var(--red)'] : ['Dono side lagbhag barabar', 'var(--text)']);
-  bk.innerHTML = '📚 ORDER BOOK (best-5, FUT' + (source === 'fyers' ? ', Fyers' : '') + ') · <b style="color:var(--green)">Bid ' + b.bidPct + '%</b> · <b style="color:var(--red)">Ask ' + b.askPct + '%</b>' + (b.spread != null ? ' · spread ' + b.spread : '') +
+  bk.innerHTML = '📚 ORDER BOOK (best-5, FUT' + (source === 'fyers' ? ', Fyers' : (source === 'sahi' ? ', Sahi' : '')) + ') · <b style="color:var(--green)">Bid ' + b.bidPct + '%</b> · <b style="color:var(--red)">Ask ' + b.askPct + '%</b>' + (b.spread != null ? ' · spread ' + b.spread : '') +
     '<br><span style="color:' + lean[1] + '">' + lean[0] + '</span> <span style="font-size:10px;">(~30s avg; khade orders kabhi bhi hat sakte hain — sirf context, signal nahi)</span>';
   bk.style.display = ''; _obAt = Date.now();
 }
