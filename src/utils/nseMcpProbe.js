@@ -25,6 +25,19 @@ async function probeOne(axios, name, url, log) {
     const j = parseRpc(r2.data), tools = (j && j.result && j.result.tools) || [];
     log(`[NseMcp] ${name} tools/list -> HTTP ${r2.status}, ${tools.length} tools`);
     tools.slice(0, 20).forEach(t => log(`[NseMcp] ${name} tool ${t.name}: ${String(t.description || '').replace(/\s+/g, ' ').slice(0, 110)}`));
+    // 13 Dec (2nd round): show the input schema of the quote tools and try one harmless call each, so the reply format is known before anything is wired in
+    if (name === 'cmmkt') {
+        for (const tn of ['cm_get_stock_quote', 'cm_get_equity_stocks', 'cm_get_live_indices']) {
+            const t = tools.find(x => x.name === tn); if (!t) continue;
+            log(`[NseMcp] schema ${tn}: ${JSON.stringify(t.inputSchema || {}).slice(0, 350)}`);
+            const args = tn === 'cm_get_stock_quote' ? { symbol: 'HDFCBANK' } : {};
+            try {
+                const rc = await axios.post(url, { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: tn, arguments: args } }, { ...opt, headers: h2 });
+                const jc = parseRpc(rc.data), txt = jc && jc.result && jc.result.content && jc.result.content[0] && jc.result.content[0].text;
+                log(`[NseMcp] call ${tn} -> HTTP ${rc.status} ${String(txt || rc.data || '').replace(/\s+/g, ' ').slice(0, 600)}`);
+            } catch (e) { log(`[NseMcp] call ${tn} failed: ${e.message}`); }
+        }
+    }
     if (!tools.length) log(`[NseMcp] ${name} tools/list body: ${String(r2.data || '').replace(/\s+/g, ' ').slice(0, 200)}`);
 }
 
