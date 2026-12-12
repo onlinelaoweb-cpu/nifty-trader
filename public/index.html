@@ -2640,6 +2640,7 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
       <div id="of-sum" style="font-size:12px;color:var(--text);text-align:right;"></div>
     </div>
     <div class="of-trend" id="of-trend" style="display:none;"></div>
+    <div id="of-book" style="display:none;font-size:11px;line-height:1.5;padding:6px 2px 2px;color:var(--dim);"></div>
     <div class="of-lh"><span>TIME</span><span>BUY</span><span>SELL</span><span>DELTA</span><span>VOL</span></div>
     <div id="of-list"></div>
     <div class="of-more" id="of-more" onclick="ofToggleAll()" style="display:none;">Poore din ke bars dikhao ▼</div>
@@ -9102,6 +9103,19 @@ function renderOrderFlow(r, isLive) {
   }
   const bars = r.bars || [];
   if (!bars.length) { head.textContent = 'Abhi koi data nahi'; if (dot) dot.className = 'of-dot'; _ofSet('of-vt', 'Data nahi mila'); _ofSet('of-vs', 'Lab sirf Mon-Fri 09:15-15:30 mein data jodta hai.'); return; }
+  // 12 Dec — order book (best-5 bid vs ask qty) from the same Angel packets; display only, live only, hidden when no fresh packet
+  try {
+    const bk = document.getElementById('of-book');
+    if (bk) {
+      const b = isLive ? r.book : null;
+      if (b && b.bidPct != null) {
+        const lean = b.bidPct >= 58 ? ['Bid side bhaari — neeche khareedne wale zyada khade hain', 'var(--green)'] : (b.bidPct <= 42 ? ['Ask side bhaari — upar bechne wale zyada khade hain', 'var(--red)'] : ['Dono side lagbhag barabar', 'var(--text)']);
+        bk.innerHTML = '📚 ORDER BOOK (best-5, FUT) · <b style="color:var(--green)">Bid ' + b.bidPct + '%</b> · <b style="color:var(--red)">Ask ' + b.askPct + '%</b>' + (b.spread != null ? ' · spread ' + b.spread : '') +
+          '<br><span style="color:' + lean[1] + '">' + lean[0] + '</span> <span style="font-size:10px;">(~30s avg; khade orders kabhi bhi hat sakte hain — sirf context, signal nahi)</span>';
+        bk.style.display = '';
+      } else { bk.style.display = 'none'; }
+    }
+  } catch (e) { /* display only */ }
   _ofRetry = 0; _ofLive = !!isLive; _ofRecvAt = Date.now(); _ofLastAgo = (r.live && r.live.lastPacketAgoSec != null) ? r.live.lastPacketAgoSec : 0;
   if (dot) dot.className = 'of-dot' + (isLive ? ' live' : '');
   head.textContent = (isLive ? 'LIVE' : (r.isToday ? 'Aaj' : 'Pichhla din ' + r.day)) + (r.symbol ? ' · ' + r.symbol : '');

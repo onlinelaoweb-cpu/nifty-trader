@@ -52,18 +52,39 @@ function parseSnapQuote(buf) {
         seq: big(27), exchTs: big(35), ltp: buf.readUInt32LE(43) / 100, ltq: big(51), atp: big(59) / 100, volume: big(67),
         totBuy: fin(buf.readDoubleLE(75)), totSell: fin(buf.readDoubleLE(83)),
         open: big(91) / 100, high: big(99) / 100, low: big(107) / 100, close: big(115) / 100,
-        oi: null, bid: null, ask: null, bidQty: null, askQty: null
+        oi: null, bid: null, ask: null, bidQty: null, askQty: null, bidQty5: 0, askQty5: 0
     };
     if (mode === 3 && buf.length >= 347) {
         t.oi = big(131);
         for (let i = 0; i < 10; i++) {
             const off = 147 + i * 20, flag = buf.readInt16LE(off), qty = big(off + 2), price = big(off + 10) / 100;
             if (!(qty > 0) || !(price > 0)) continue;
+            if (flag === 1) t.bidQty5 += qty; else if (flag === 0) t.askQty5 += qty;   // 12 Dec: whole best-5 book (display-only order-book card)
             if (flag === 1) { if (t.bid === null || price > t.bid) { t.bid = price; t.bidQty = qty; } }
             else if (flag === 0) { if (t.ask === null || price < t.ask) { t.ask = price; t.askQty = qty; } }
         }
     }
     return t;
+}
+
+// ── order-book imbalance (12 Dec, DISPLAY ONLY) ─────────────────────────────────────────────────────────────────────────────
+// Best-5 bid qty vs best-5 ask qty from the SAME SnapQuote packets the lab already reads (no new connection, no new API call).
+// imb = (bid5 - ask5) / (bid5 + ask5) in [-1, 1]; ema = smoothed with a ~30 s time constant so one flickering packet does not move it.
+// Resting orders can be pulled at any time, so this is context only - nothing may use it as a signal or gate.
+const BOOK_TAU_MS = 30000, BOOK_FRESH_MS = 30000;
+function bookStep(b, t, atMs) {
+    const bq = Number(t && t.bidQty5) || 0, aq = Number(t && t.askQty5) || 0;
+    if (!(bq > 0 && aq > 0)) return b || null;
+    const imb = (bq - aq) / (bq + aq);
+    const spread = (t.bid > 0 && t.ask >= t.bid) ? t.ask - t.bid : null;
+    if (!b || !Number.isFinite(b.ema) || !(atMs > b.at)) return { imb, ema: imb, bid5: bq, ask5: aq, spread, at: atMs, n: (b && b.n || 0) + 1 };
+    const a = 1 - Math.exp(-(atMs - b.at) / BOOK_TAU_MS);
+    return { imb, ema: b.ema + a * (imb - b.ema), bid5: bq, ask5: aq, spread, at: atMs, n: b.n + 1 };
+}
+function bookCard(b, nowMs) {
+    if (!b || !(nowMs - b.at <= BOOK_FRESH_MS)) return null;
+    const pct = v => Math.round((1 + v) / 2 * 100);
+    return { bidPct: pct(b.ema), askPct: 100 - pct(b.ema), nowBidPct: pct(b.imb), bid5: b.bid5, ask5: b.ask5, spread: b.spread === null ? null : Math.round(b.spread * 100) / 100 };
 }
 
 // ── classifier (pure, stateful object) ───────────────────────────────────────────────────────────────────────────────────
@@ -192,7 +213,7 @@ function createTickFlowLab({ dbPool, now = Date.now, log = () => {}, env = proce
     const cfg = { enabled: ['true', 'on', '1', 'yes'].includes(String(env.TICKFLOW_LAB || '').toLowerCase()), tokenOverride: env.TICKFLOW_FUT_TOKEN || null, bootDelayMs, blockMin: env.TICKFLOW_BLOCK_MIN !== undefined && env.TICKFLOW_BLOCK_MIN !== '' && Number.isFinite(Number(env.TICKFLOW_BLOCK_MIN)) ? Number(env.TICKFLOW_BLOCK_MIN) : BLOCK_MIN };
     const freshStats = () => ({ connects: 0, closes: 0, packets: 0, parsedOk: 0, smallMsgs: 0, unparsed: 0, badLen: 0, otherMode: 0, wrongToken: 0, ltpOutOfRange: 0, volDrop: 0, crossedBook: 0, ltqZeroOnTrade: 0, blocks: 0, blockVol: 0, exchTsSample: null });
     const S = { started: false, bootAt: now(), timers: [], auth: null, ws: null, connecting: false, fut: null, futDay: null, flow: createFlow(), bucket: null, day: null,
-        stats: freshStats(), rawCount: 0, rawQueue: [], lastPacketAt: 0, connectedAt: 0, notBefore: 0, auth401: false, lastAuthFixAt: 0, backoffMs: 5000, failures: 0, heartbeat: null, saving: false, pending: [], today: [] };
+        stats: freshStats(), rawCount: 0, rawQueue: [], lastPacketAt: 0, connectedAt: 0, notBefore: 0, auth401: false, lastAuthFixAt: 0, backoffMs: 5000, failures: 0, heartbeat: null, saving: false, pending: [], today: [], book: null };
     const L = { rows: [], day: null, at: 0, loading: false };   // DB minutes of today, read now and then (never per tick)
 
     async function ensureTables() {
@@ -229,7 +250,7 @@ function createTickFlowLab({ dbPool, now = Date.now, log = () => {}, env = proce
                 // 29 Oct — the previous day's last minute-bucket is still in S.bucket when the first packet of a new day arrives (process not restarted overnight).
                 // It belongs to the OLD day: hand it to the DB flush and drop it, otherwise it was pushed into the new day's list and showed up as a stray "15:30" bar on the morning card.
                 if (S.bucket) { S.pending.push(S.bucket); S.bucket = null; }
-                S.day = p.day; S.stats = freshStats(); S.rawCount = 0; S.flow = createFlow(); S.today = [];
+                S.day = p.day; S.stats = freshStats(); S.rawCount = 0; S.flow = createFlow(); S.today = []; S.book = null;
             }
             const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
             S.stats.packets++; S.lastPacketAt = atMs;
@@ -246,6 +267,7 @@ function createTickFlowLab({ dbPool, now = Date.now, log = () => {}, env = proce
                 S.rawCount++;
                 S.rawQueue.push({ day: p.day, label: `#${S.stats.parsedOk}`, len: buf.length, hex: buf.toString('hex'), parsed: { ...t } });
             }
+            try { S.book = bookStep(S.book, t, atMs); } catch (e) { /* display only */ }
             const s = flowStep(S.flow, t, cfg.blockMin);
             if (s.volDrop) S.stats.volDrop++;
             if (s.block) { S.stats.blocks++; S.stats.blockVol += s.dv; log(`[TickFlowLab] block print ${s.dv} contracts at ${t.ltp} - kept in volume, left out of buy/sell`); }
@@ -383,8 +405,10 @@ function createTickFlowLab({ dbPool, now = Date.now, log = () => {}, env = proce
         const t = now(), p = istParts(t);
         if (!S.lastPacketAt || t - S.lastPacketAt > 120000) return null;
         if (L.day !== p.day || t - L.at > 300000) refreshRows().catch(() => {});
-        return mergeLiveCard({ dbRows: L.day === p.day ? L.rows : [], todayBuckets: S.today, current: S.bucket, day: p.day, symbol: S.fut && S.fut.symbol,
+        const card = mergeLiveCard({ dbRows: L.day === p.day ? L.rows : [], todayBuckets: S.today, current: S.bucket, day: p.day, symbol: S.fut && S.fut.symbol,
             live: { connected: !!S.ws, lastPacketAgoSec: Math.round((t - S.lastPacketAt) / 1000) }, nowMs: t });
+        try { if (card && card.success) card.book = bookCard(S.book, t); } catch (e) { /* display only */ }
+        return card;
     }
     return { cfg, start, stop, setAuth, report, flush, schedule, livePayload, _handleMessage: handleMessage, _state: S };
 }
@@ -425,4 +449,4 @@ function mergeLiveCard({ dbRows = [], todayBuckets = [], current = null, day, sy
     return card;
 }
 
-module.exports = { BLOCK_MIN, mergeLiveCard, bucketToRow, toCardPayload, parseSnapQuote, createFlow, flowStep, newBucket, addToBucket, findNiftyFutToken, buildDayReport, formatLabText, istParts, createTickFlowLab };
+module.exports = { bookStep, bookCard, BLOCK_MIN, mergeLiveCard, bucketToRow, toCardPayload, parseSnapQuote, createFlow, flowStep, newBucket, addToBucket, findNiftyFutToken, buildDayReport, formatLabText, istParts, createTickFlowLab };
