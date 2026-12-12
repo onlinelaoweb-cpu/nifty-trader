@@ -4696,6 +4696,7 @@ function startSSE() {
 
   // ── orderflow event (24 Oct) — live volume/delta bars for the ORDER FLOW card ──
   _sseConn.addEventListener('orderflow', e => { try { renderOrderFlow(JSON.parse(e.data), true); } catch (err) { /* display only */ } });
+  _sseConn.addEventListener('orderbook', e => { try { const o = JSON.parse(e.data); if (o && o.book) _obRender(o.book, o.source); } catch (err) { /* display only */ } });   // 12 Dec — Fyers fallback book
 
   // ── signal event — full marketState update (same as /api/signal) ──────────
   _sseConn.addEventListener('signal', e => {
@@ -9089,6 +9090,18 @@ const _OF_DEXT = {
 const _ofTotalNote = () => _OF_DEXT.total.map(r => r[0] + ': app ' + r[1] + ' vs DEXT ' + r[2] + (r[3] ? ', ' + r[3] : '')).join('; ');
 const _ofLateNote = () => _OF_DEXT.late.map(r => r[0] + ' DEXT ' + r[1] + ' vs app ' + r[2]).join('; ');
 const _OF_MV = 10, _OF_DS = 30000, _OF_BMV = 3, _OF_BDS = 10000;   // trend: >=10 pts & >=30K delta; per bar: >=3 pts & >=10K delta
+// 12 Dec — ORDER BOOK line (display only). Shown while a fresh book keeps arriving; hides itself after 45 s of silence (local timer, no server calls).
+let _obAt = 0;
+function _obHide() { const bk = document.getElementById('of-book'); if (bk) bk.style.display = 'none'; _obAt = 0; }
+function _obRender(b, source) {
+  const bk = document.getElementById('of-book');
+  if (!bk || !b || b.bidPct == null) return;
+  const lean = b.bidPct >= 58 ? ['Bid side bhaari — neeche khareedne wale zyada khade hain', 'var(--green)'] : (b.bidPct <= 42 ? ['Ask side bhaari — upar bechne wale zyada khade hain', 'var(--red)'] : ['Dono side lagbhag barabar', 'var(--text)']);
+  bk.innerHTML = '📚 ORDER BOOK (best-5, FUT' + (source === 'fyers' ? ', Fyers' : '') + ') · <b style="color:var(--green)">Bid ' + b.bidPct + '%</b> · <b style="color:var(--red)">Ask ' + b.askPct + '%</b>' + (b.spread != null ? ' · spread ' + b.spread : '') +
+    '<br><span style="color:' + lean[1] + '">' + lean[0] + '</span> <span style="font-size:10px;">(~30s avg; khade orders kabhi bhi hat sakte hain — sirf context, signal nahi)</span>';
+  bk.style.display = ''; _obAt = Date.now();
+}
+setInterval(() => { try { if (_obAt && Date.now() - _obAt > 45000) _obHide(); } catch (e) { /* display only */ } }, 10000);
 function renderOrderFlow(r, isLive) {
   { const _ct = document.getElementById('of-cal-total'); if (_ct) _ct.textContent = _ofTotalNote(); }
   const head = document.getElementById('of-head-t');
@@ -9103,19 +9116,8 @@ function renderOrderFlow(r, isLive) {
   }
   const bars = r.bars || [];
   if (!bars.length) { head.textContent = 'Abhi koi data nahi'; if (dot) dot.className = 'of-dot'; _ofSet('of-vt', 'Data nahi mila'); _ofSet('of-vs', 'Lab sirf Mon-Fri 09:15-15:30 mein data jodta hai.'); return; }
-  // 12 Dec — order book (best-5 bid vs ask qty) from the same Angel packets; display only, live only, hidden when no fresh packet
-  try {
-    const bk = document.getElementById('of-book');
-    if (bk) {
-      const b = isLive ? r.book : null;
-      if (b && b.bidPct != null) {
-        const lean = b.bidPct >= 58 ? ['Bid side bhaari — neeche khareedne wale zyada khade hain', 'var(--green)'] : (b.bidPct <= 42 ? ['Ask side bhaari — upar bechne wale zyada khade hain', 'var(--red)'] : ['Dono side lagbhag barabar', 'var(--text)']);
-        bk.innerHTML = '📚 ORDER BOOK (best-5, FUT) · <b style="color:var(--green)">Bid ' + b.bidPct + '%</b> · <b style="color:var(--red)">Ask ' + b.askPct + '%</b>' + (b.spread != null ? ' · spread ' + b.spread : '') +
-          '<br><span style="color:' + lean[1] + '">' + lean[0] + '</span> <span style="font-size:10px;">(~30s avg; khade orders kabhi bhi hat sakte hain — sirf context, signal nahi)</span>';
-        bk.style.display = '';
-      } else { bk.style.display = 'none'; }
-    }
-  } catch (e) { /* display only */ }
+  // 12 Dec — order book line: Angel packets come with this payload; when Angel has no book the server may send a Fyers one as a separate 'orderbook' event
+  try { if (!isLive) _obHide(); else if (r.book) _obRender(r.book, 'angel'); } catch (e) { /* display only */ }
   _ofRetry = 0; _ofLive = !!isLive; _ofRecvAt = Date.now(); _ofLastAgo = (r.live && r.live.lastPacketAgoSec != null) ? r.live.lastPacketAgoSec : 0;
   if (dot) dot.className = 'of-dot' + (isLive ? ' live' : '');
   head.textContent = (isLive ? 'LIVE' : (r.isToday ? 'Aaj' : 'Pichhla din ' + r.day)) + (r.symbol ? ' · ' + r.symbol : '');

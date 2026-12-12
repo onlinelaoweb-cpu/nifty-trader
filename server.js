@@ -16562,6 +16562,17 @@ function startPollingIntervals() {
                 _tickFlowLab.start().catch(e => console.warn('[TickFlowLab] start failed:', e.message));
                 // 24 Oct — live order-flow card: push the in-memory view to open dashboards every 5 s over the EXISTING SSE stream (no polling, no broker calls, nothing when nobody is watching or the feed is quiet)
                 setInterval(() => { try { if (!_sseClients.size || !_tickFlowLab) return; const lp = _tickFlowLab.livePayload(); if (lp && lp.success) sseBroadcast('orderflow', lp); } catch (e) { /* display only */ } }, 5000);
+                // 12 Dec — order-book fallback (display only): Fyers market depth, used ONLY while Angel's own book is missing/stale during market hours
+                try {
+                    const bookFB = require('./src/utils/bookFallback').createBookFallback({
+                        fetchDepth: sym => require('./src/api/nseData').fetchFyersDepth(sym),
+                        getSymbol: () => require('./src/api/nseData').getCurrentFyersFutSymbol(),
+                        isLive: () => isMarketOpen(), hasClients: () => _sseClients.size > 0,
+                        angelFresh: () => { const b = _tickFlowLab && _tickFlowLab._state && _tickFlowLab._state.book; return !!(b && Date.now() - b.at <= 30000); },
+                        broadcast: (ev, data) => sseBroadcast(ev, data), log: m => console.log(m) });
+                    bookFB.start();
+                    setTimeout(() => require('./src/utils/bookFallback').probeSahiFutures(require('axios'), m => console.log(m)), 90 * 1000);
+                } catch (e) { console.warn('[BookFB] start failed:', e.message); }
             } catch (e) { console.warn('[TickFlowLab] creation failed:', e.message); }
             // 3 Nov — Sahi shadow (read-only, scope marketdata.read): logs Sahi vs app nifty + option-chain PCR; feeds nothing. OFF unless SAHI_ENABLED=1
             try { sahiApi.startShadow(() => ({ ist: getIST(), nifty: marketState.nifty, pcr: marketState.pcr, atmPcr: marketState.atmPcr })); } catch (e) { console.warn('[Sahi] start failed:', e.message); }

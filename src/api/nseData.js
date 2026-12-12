@@ -1908,6 +1908,37 @@ async function fetchFyersQuotesBulk(symbols) {
     }
 }
 
+// ── Fyers market depth (12 Dec, DISPLAY-ONLY fallback for the order-book line) — GET /data/depth?symbol=..&ohlcv_flag=1
+// Reply: { s:'ok', d:{ 'NSE:..': { totalbuyqty, totalsellqty, bids:[{price,volume,ord}x5], ask:[{price,volume,ord}x5] } } }.
+// Returns { bidQty5, askQty5, bid, ask } (sum of the five levels each side, best price each side) or null. Never throws.
+function parseFyersDepth(d, symbol) {
+    try {
+        if (!d || d.s !== 'ok' || !d.d) return null;
+        const row = d.d[symbol] || d.d[Object.keys(d.d)[0]];
+        if (!row) return null;
+        const side = arr => (Array.isArray(arr) ? arr : []).map(x => ({ p: Number(x && x.price), q: Number(x && x.volume) })).filter(x => x.p > 0 && x.q > 0);
+        const bids = side(row.bids), asks = side(row.ask || row.asks);
+        if (!bids.length || !asks.length) return null;
+        const bid = Math.max(...bids.map(x => x.p)), ask = Math.min(...asks.map(x => x.p));
+        if (!(ask >= bid)) return null;   // crossed or stale book
+        return { bidQty5: bids.reduce((a, x) => a + x.q, 0), askQty5: asks.reduce((a, x) => a + x.q, 0), bid, ask };
+    } catch (e) { return null; }
+}
+async function fetchFyersDepth(symbol) {
+    if (!FYERS_ACCESS_TOKEN || !FYERS_APP_ID || !symbol) return null;
+    try {
+        const res = await axios.get('https://api-t1.fyers.in/data/depth', {
+            params: { symbol, ohlcv_flag: 1 },
+            headers: { 'Authorization': `${FYERS_APP_ID}:${FYERS_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
+            timeout: 8_000,
+        });
+        return parseFyersDepth(res.data, symbol);
+    } catch (e) {
+        console.warn(`[Fyers Depth] error: ${e.response?.status || e.message}`);
+        return null;
+    }
+}
+
 // ── Fyers multi-symbol quote with full OHLC (15 Oct) — ONE /data/quotes call for several symbols, so refreshFyersVolume
 // (futures volume + index OHLC) costs 1 API call instead of 2. Returns { 'NSE:SYMBOL': {ltp,volume,open,high,low,close} } for every
 // symbol Fyers answered; a symbol that is missing is simply absent (the caller falls back to the single-symbol call for it).
@@ -2860,6 +2891,7 @@ module.exports = {
     fetchFyersStockHistory,
     fetchFyersIntradayHistory,
     getCurrentFyersFutSymbol,
+    fetchFyersDepth, parseFyersDepth,   // 12 Dec — order-book fallback (display only)
     getCrudeOilFutureToken,
     fetchCrudePCR,
     fetchGenericPCR,
