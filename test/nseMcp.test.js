@@ -1,0 +1,10 @@
+const assert = require('assert');
+const { rowFromQuote, parseRpc } = require('../src/api/nseMcp');
+const q = { updatedAt: 'x', stock: { type: 'CM', symbol: 'HDFCBANK', series: 'EQ', preClosePrice: 854.0, lastTradedPrice: 867.65, latestTimestamp: '2026-12-11 16:00:28' } };
+assert.deepStrictEqual(rowFromQuote(q, false, '2026-12-12'), { symbol: 'HDFCBANK', lastPrice: 867.65, previousClose: 854 });
+assert.strictEqual(rowFromQuote(q, true, '2026-12-12'), null, "yesterday's quote is not used while the market is open");
+assert.ok(rowFromQuote(q, true, '2026-12-11'));
+assert.strictEqual(rowFromQuote({ stock: { symbol: 'X', lastTradedPrice: 0, preClosePrice: 5 } }, false, ''), null);
+assert.strictEqual(rowFromQuote(null, false, ''), null);
+assert.strictEqual(parseRpc('data: {"result":{"content":[{"text":"{}"}]}}\n').result.content[0].text, '{}');
+console.log('nseMcp OK');

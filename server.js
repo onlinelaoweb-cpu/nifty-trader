@@ -16574,7 +16574,6 @@ function startPollingIntervals() {
                         broadcast: (ev, data) => { try { if (ev === 'orderbook' && data && data.book) _fallbackBook = { bidPct: data.book.bidPct, at: Date.now() }; } catch (e) { /* display only */ } sseBroadcast(ev, data); }, log: m => console.log(m) });
                     bookFB.start();
                     setTimeout(() => require('./src/utils/bookFallback').probeSahiFutures(require('axios'), m => console.log(m)), 90 * 1000);
-                    setTimeout(() => require('./src/utils/nseMcpProbe').probeNseMcp(require('axios'), m => console.log(m)), 100 * 1000);   // 13 Dec — one-off reachability check of NSE's MCP hosts
                 } catch (e) { console.warn('[BookFB] start failed:', e.message); }
             } catch (e) { console.warn('[TickFlowLab] creation failed:', e.message); }
             // 3 Nov — Sahi shadow (read-only, scope marketdata.read): logs Sahi vs app nifty + option-chain PCR; feeds nothing. OFF unless SAHI_ENABLED=1

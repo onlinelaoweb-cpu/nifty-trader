@@ -408,7 +408,19 @@ function buildResult(advances, declines, unchanged, bullWeight, bearWeight, stoc
 
 // ── Tier 2.5: Yahoo Finance batch quote (Railway-compatible, no NSE needed) ──
 async function fetchBreadthFromYahoo() {
-    const rows = await fetchNifty50FromYahoo();
+    let rows = await fetchNifty50FromYahoo();
+    let src = 'yahoo-stocks';
+    if (!rows || rows.length < 8) {
+        // 13 Dec — last backup before the sector-index fallback: NSE's own public MCP quotes (1-3 min delayed, display only)
+        try {
+            const ist = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+            const today = ist.getFullYear() + '-' + String(ist.getMonth() + 1).padStart(2, '0') + '-' + String(ist.getDate()).padStart(2, '0');
+            const mins = ist.getHours() * 60 + ist.getMinutes(), dow = ist.getDay();
+            const open = dow >= 1 && dow <= 5 && mins >= 9 * 60 + 15 && mins <= 15 * 60 + 40;
+            rows = await require('./nseMcp').fetchStocks(NIFTY_STOCKS.map(n => n.symbol), open, today);
+            src = 'nse-mcp';
+        } catch (e) { rows = null; }
+    }
     if (!rows || rows.length < 8) return null;
 
     let advances = 0, declines = 0, unchanged = 0, fetchedCount = 0;
@@ -431,7 +443,7 @@ async function fetchBreadthFromYahoo() {
     }
 
     if (fetchedCount < 8) return null;
-    return buildResult(advances, declines, unchanged, bullWeight, bearWeight, stocks, 'yahoo-stocks');
+    return buildResult(advances, declines, unchanged, bullWeight, bearWeight, stocks, src);
 }
 
 // ── Main export — 4-tier waterfall ────────────────────────────────────────────
