@@ -5987,7 +5987,9 @@ function renderBiasFlip(b) {
 
   const head = document.getElementById('bf-head');
   if (!head) return;
-  head.textContent = b.live ? ('Bias: ' + word + '  |  score ' + (b.score > 0 ? '+' : '') + b.score + '/' + ((b.factors && b.factors.length) || 10) + (b.biasSince ? '  |  since ' + _bfTime(b.biasSince) : '')) : 'Market band hai — switch tracking ruki hui.';
+  // score is signed: + = CALL side, − = PUT side. Bias is sticky (needs 2 readings), so the two can briefly disagree — say so.
+  const _bfOpp = b.live && ((b.bias === 'BEAR' && b.score >= 1) || (b.bias === 'BULL' && b.score <= -1));
+  head.textContent = b.live ? ('Bias: ' + word + '  |  score ' + (b.score > 0 ? '+' : '') + b.score + '/' + ((b.factors && b.factors.length) || 10) + (b.biasSince ? '  |  since ' + _bfTime(b.biasSince) : '') + (_bfOpp ? '  |  (score ' + (b.score > 0 ? 'CALL' : 'PUT') + ' side ka — bias abhi purana, badal sakta hai)' : '')) : 'Market band hai — switch tracking ruki hui.';
   head.style.color = b.bias === 'BULL' ? 'var(--green)' : b.bias === 'BEAR' ? 'var(--red)' : 'var(--dim)';
   const eEl = document.getElementById('bf-early');
   if (eEl) {
