@@ -16571,7 +16571,7 @@ function startPollingIntervals() {
                             { name: 'fyers', fetch: () => { const n = require('./src/api/nseData'); return n.fetchFyersDepth(n.getCurrentFyersFutSymbol()); } } ],
                         isLive: () => isMarketOpen(), hasClients: () => _sseClients.size > 0,
                         angelFresh: () => { const b = _tickFlowLab && _tickFlowLab._state && _tickFlowLab._state.book; return !!(b && Date.now() - b.at <= 30000); },
-                        broadcast: (ev, data) => { try { if (ev === 'orderbook' && data && data.book) _fallbackBook = { bidPct: data.book.bidPct, at: Date.now() }; } catch (e) { /* display only */ } sseBroadcast(ev, data); }, log: m => console.log(m) });
+                        broadcast: (ev, data) => { try { if (ev === 'orderbook' && data && data.book) _fallbackBook = { bidPct: data.book.bidPct, spread: data.book.spread, at: Date.now() }; } catch (e) { /* display only */ } sseBroadcast(ev, data); }, log: m => console.log(m) });
                     bookFB.start();
                     setTimeout(() => require('./src/utils/bookFallback').probeSahiFutures(require('axios'), m => console.log(m)), 90 * 1000);
                 } catch (e) { console.warn('[BookFB] start failed:', e.message); }
@@ -16608,13 +16608,13 @@ function startPollingIntervals() {
                         let bars = [];
                         try { const lp = _tickFlowLab && _tickFlowLab.livePayload(); if (lp && lp.success && Array.isArray(lp.bars)) bars = require('./src/utils/biasFlip').completedBars(lp.bars, mins); } catch (e) { /* none */ }
                         const m = marketState;
-                        let bookBidPct = null;   // 12 Dec — Order Book factor: Angel's own book first, else the latest Sahi/Fyers fallback book (only exists while a dashboard is open)
+                        let bookBidPct = null, bookSpread = null;   // 12 Dec — Order Book factor: Angel's own book first, else the latest Sahi/Fyers fallback book (only exists while a dashboard is open)
                         try {
                             const ab = _tickFlowLab && _tickFlowLab._state && tickFlowLib.bookCard(_tickFlowLab._state.book, Date.now());
-                            if (ab) bookBidPct = ab.bidPct; else if (_fallbackBook && Date.now() - _fallbackBook.at <= 40000) bookBidPct = _fallbackBook.bidPct;
+                            if (ab) { bookBidPct = ab.bidPct; bookSpread = ab.spread; } else if (_fallbackBook && Date.now() - _fallbackBook.at <= 40000) { bookBidPct = _fallbackBook.bidPct; bookSpread = _fallbackBook.spread; }
                         } catch (e) { /* none */ }
                         m.biasFlip = biasTracker.update({
-                            bookBidPct,
+                            bookBidPct, bookSpread,
                             dayKey: ist.getFullYear() + '-' + String(ist.getMonth() + 1).padStart(2, '0') + '-' + String(ist.getDate()).padStart(2, '0'), live,
                             nifty: m.nifty, vwap: m.vwap,
                             pcrTrend: m.pcrSlope && m.pcrSlope.trend, earlyMomSignal: m.earlyMom && m.earlyMom.signal,

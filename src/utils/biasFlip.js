@@ -57,8 +57,10 @@ function readFactors(inp, nowMs) {
 
     // 12 Dec — Order Book: best-5 bid vs ask quantity on the NIFTY future (~30 s average, from the Angel feed or the Sahi/Fyers fallback).
     // Bid >= 58% = +1, Ask >= 58% (bid <= 42%) = -1, in between 0. No fresh book = 0. Resting orders can be pulled, so this is a soft vote.
-    const bp = num(inp.bookBidPct);
+    // 14 Dec: at the open the futures spread was 8.5 pts (normal ~0.5-1): a thin book says little, so a spread above 3 pts means no vote.
+    const bp = num(inp.bookBidPct), bsp = num(inp.bookSpread);
     out.orderBook = bp === null ? { side: 0, note: 'book abhi nahi' }
+        : (bsp !== null && bsp > 3) ? { side: 0, note: `book patla (spread ${Math.round(bsp * 10) / 10}) — vote nahi` }
         : bp >= 58 ? { side: 1, note: `bid ${Math.round(bp)}% / ask ${Math.round(100 - bp)}%` }
         : bp <= 42 ? { side: -1, note: `bid ${Math.round(bp)}% / ask ${Math.round(100 - bp)}%` }
         : { side: 0, note: `dono side barabar (${Math.round(bp)}/${Math.round(100 - bp)})` };

@@ -155,3 +155,12 @@ console.log('biasFlip tests passed');
     assert.ok(ob && ob.group === 'early' && ob.side === 1);
     console.log('orderBook factor ok');
 }
+
+// 14 Dec: a thin book (wide futures spread) casts no Order Book vote
+{
+    const f = (p, sp) => readFactors({ ...base, bookBidPct: p, bookSpread: sp }, T0).orderBook;
+    assert.strictEqual(f(70, 8.5).side, 0); assert.ok(/patla/.test(f(70, 8.5).note));
+    assert.strictEqual(f(70, 0.5).side, 1); assert.strictEqual(f(30, 3).side, -1, 'spread exactly 3 still votes');
+    assert.strictEqual(f(70, null).side, 1, 'unknown spread keeps the old behaviour');
+    console.log('thin book ok');
+}
