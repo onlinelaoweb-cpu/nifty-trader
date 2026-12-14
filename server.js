@@ -1917,7 +1917,7 @@ function combineSignals(indicators, opts) {
         : null;
     if (sessionCandlesForADX.length < 60) {
         const remaining = 60 - sessionCandlesForADX.length;
-        reasons.push(`⏳ ADX gate inactive — need ${remaining} more candles (before ~10:00 AM)`);
+        reasons.push(`⏳ ADX gate inactive — need ${remaining} more candles (~10:15 AM tak)`);
     }
     marketState.adx = adxData;   // expose to frontend via /api/signal
     // candlePattern already set in scoring block above
