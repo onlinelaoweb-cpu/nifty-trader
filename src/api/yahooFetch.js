@@ -314,6 +314,21 @@ const YAHOO_FALLBACK_MAP = {
     'NIFTY PSU BANK': '%5ECNXPSUBANK',
 };
 
+// pure: previous session's close from daily bars. The last bar is "today's" when it falls on the same exchange-local day as regularMarketTime
+// (gmtoffset puts both on the exchange clock); then the bar before it is the previous close. Returns null when it cannot tell.
+function prevCloseFromBars(result) {
+    try {
+        const meta = (result && result.meta) || {}, ts = result.timestamp || [], cl = (result.indicators && result.indicators.quote && result.indicators.quote[0] && result.indicators.quote[0].close) || [];
+        const bars = [];
+        for (let i = 0; i < ts.length; i++) if (cl[i] != null && isFinite(cl[i]) && cl[i] > 0) bars.push({ t: ts[i], c: Number(cl[i]) });
+        if (bars.length < 2) return null;
+        const off = Number(meta.gmtoffset) || 0, mt = Number(meta.regularMarketTime);
+        if (!(mt > 0)) return null;
+        const day = t => new Date((t + off) * 1000).toISOString().slice(0, 10);
+        return day(bars[bars.length - 1].t) === day(mt) ? bars[bars.length - 2].c : bars[bars.length - 1].c;
+    } catch (e) { return null; }
+}
+
 // ── Yahoo Finance direct HTTP (used only as NSE fallback) ────────────────────
 async function yahooDirectQuote(yahooSymbol) {
     try {
@@ -329,7 +344,10 @@ async function yahooDirectQuote(yahooSymbol) {
         if (!result) return null;
         const meta      = result.meta;
         const price     = parseFloat((meta.regularMarketPrice  || 0).toFixed(2));
-        let prevRaw = meta.chartPreviousClose || meta.previousClose;
+        // 14 Dec: with range=2d Yahoo's chartPreviousClose is the close BEFORE the first bar, i.e. two sessions back once both bars exist
+        // (Monday: US showed Dow -3.43% / S&P -2.64% = Thu+Fri together; Friday's real day was Dow -0.3% / S&P +0.3% / Nasdaq +1.1%).
+        // When two daily bars are present the real previous close is read from the bars; otherwise the old fields are used.
+        let prevRaw = prevCloseFromBars(result) || meta.chartPreviousClose || meta.previousClose;
         if (!prevRaw) {
             // FIX (2026-11-11): some Yahoo index symbols (^CNXENERGY) return neither
             // chartPreviousClose nor previousClose, so the old `|| price` fallback made
@@ -955,4 +973,4 @@ async function fetchNifty50FromYahoo() {
     return null;
 }
 
-module.exports = { yahooGet, fetchYahooMeta, fetchYahooChart, fetchNifty50Stocks, fetchAllIndices, fetchNifty50FromYahoo, nseNiftyDaily, getAllIndicesCacheAge, yahooDirectQuote };
+module.exports = { prevCloseFromBars, yahooGet, fetchYahooMeta, fetchYahooChart, fetchNifty50Stocks, fetchAllIndices, fetchNifty50FromYahoo, nseNiftyDaily, getAllIndicesCacheAge, yahooDirectQuote };
