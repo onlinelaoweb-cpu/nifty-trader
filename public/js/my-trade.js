@@ -10,7 +10,37 @@
   function kfmt(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + 'K'; }
   var G = 'var(--green)', R = 'var(--red)', DIM = 'var(--dim)';
 
-  function lineChart(vals, labels, w, h) {
+
+  // Interactivity: touch / hover on a chart shows the exact value (readout line) and a crosshair. Display only.
+  function dyn(svg, kind, pts, g) {
+    svg = svg.replace('<svg ', '<svg data-k="' + kind + '" data-g="' + esc(JSON.stringify(g)) + '" data-p="' + esc(JSON.stringify(pts)) + '" ')
+      .replace('style="display:block"', 'style="display:block;touch-action:pan-y;cursor:crosshair"');
+    svg = svg.replace('</svg>', '<line class="mt-x" x1="0" x2="0" y1="0" y2="' + g.h + '" stroke="#ffbb00" stroke-width="1" stroke-dasharray="2 2" style="display:none;pointer-events:none"/></svg>');
+    return svg + '<div class="mt-ro" style="font-size:12px;color:' + DIM + ';min-height:18px;margin-top:4px">👆 Chart par touch / hover karke exact value dekho</div>';
+  }
+  function bindCharts(host) {
+    host.querySelectorAll('svg[data-k]').forEach(function (svg) {
+      var g = JSON.parse(svg.getAttribute('data-g')), pts = JSON.parse(svg.getAttribute('data-p'));
+      var ro = svg.nextElementSibling, xl = svg.querySelector('.mt-x');
+      function at(ev) {
+        var r = svg.getBoundingClientRect(); if (!r.width) return;
+        var vx = (ev.clientX - r.left) / r.width * g.w, i, cx;
+        if (g.k === 'line') { i = Math.round((vx - g.pl) / g.iw * (pts.length - 1)); cx = g.pl + (pts.length === 1 ? g.iw / 2 : i * g.iw / (pts.length - 1)); }
+        else { var sl = g.iw / pts.length; i = Math.floor((vx - g.pl) / sl); cx = g.pl + sl * (i + 0.5); }
+        i = Math.max(0, Math.min(pts.length - 1, i));
+        if (g.k === 'line') cx = g.pl + (pts.length === 1 ? g.iw / 2 : i * g.iw / (pts.length - 1)); else cx = g.pl + g.iw / pts.length * (i + 0.5);
+        xl.setAttribute('x1', cx); xl.setAttribute('x2', cx); xl.style.display = '';
+        var p = pts[i], col = p[1] >= 0 ? G : R, t;
+        if (g.k === 'line') t = '<b>' + esc(p[0]) + '</b> · cumulative <b style="color:' + col + '">' + inr(p[1]) + '</b> · us din <b style="color:' + (p[2] >= 0 ? G : R) + '">' + inr(p[2]) + '</b>';
+        else if (g.k === 'day') t = '<b>' + esc(p[0]) + '</b> · net <b style="color:' + col + '">' + inr(p[1]) + '</b>';
+        else t = '<b>' + esc(p[0]) + '</b> · <b style="color:' + col + '">' + (p[1] >= 0 ? '+' : '−') + '₹' + Math.abs(p[1]).toFixed(1) + 'K</b> · ' + p[2] + '% jeet';
+        ro.innerHTML = t;
+      }
+      svg.addEventListener('pointermove', at); svg.addEventListener('pointerdown', at);
+    });
+  }
+
+  function lineChart(vals, labels, w, h, nets) {
     if (!vals.length) return '';
     var pl = 8, pr = 8, pt = 16, pb = 20, iw = w - pl - pr, ih = h - pt - pb;
     var mn = Math.min(0, Math.min.apply(null, vals)), mx = Math.max(0, Math.max.apply(null, vals));
@@ -23,13 +53,13 @@
     var s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="display:block">';
     s += '<line x1="' + pl + '" x2="' + (w - pr) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#555" stroke-dasharray="3 3"/>';
     s += '<path d="' + d + ' L' + X(last).toFixed(1) + ' ' + Y(0).toFixed(1) + ' L' + X(0).toFixed(1) + ' ' + Y(0).toFixed(1) + ' Z" fill="' + (up ? 'rgba(0,255,136,.10)' : 'rgba(255,34,68,.10)') + '"/>';
-    s += '<path d="' + d + '" fill="none" stroke="' + (up ? '#00e07a' : '#ff4466') + '" stroke-width="2"/>';
+    s += '<path d="' + d + '" pathLength="1" class="mt-draw" fill="none" stroke="' + (up ? '#00e07a' : '#ff4466') + '" stroke-width="2"/>';
     s += '<circle cx="' + X(peak).toFixed(1) + '" cy="' + Y(vals[peak]).toFixed(1) + '" r="3.5" fill="#ffbb00"/>';
     s += '<text x="' + Math.min(Math.max(X(peak), 40), w - 60).toFixed(1) + '" y="' + (Y(vals[peak]) - 6).toFixed(1) + '" fill="#ffbb00" font-size="10" text-anchor="middle">peak ' + inr(vals[peak]) + ' (' + labels[peak] + ')</text>';
     s += '<circle cx="' + X(last).toFixed(1) + '" cy="' + Y(vals[last]).toFixed(1) + '" r="3.5" fill="' + (up ? '#00e07a' : '#ff4466') + '"/>';
     s += '<text x="' + (w - pr) + '" y="' + (h - 5) + '" fill="#9ab" font-size="10" text-anchor="end">' + labels[last] + ' · ' + inr(vals[last]) + '</text>';
     s += '<text x="' + pl + '" y="' + (h - 5) + '" fill="#9ab" font-size="10">' + labels[0] + '</text></svg>';
-    return s;
+    return dyn(s, 'line', vals.map(function (v, i) { return [labels[i], Math.round(v), nets ? nets[i] : 0]; }), { k: 'line', w: w, h: h, pl: pl, iw: iw });
   }
 
   function dayBars(vals, labels, w, h) {
@@ -45,7 +75,7 @@
       var mo = labels[i].slice(3);
       if (mo !== lastMonth) { lastMonth = mo; s += '<text x="' + x.toFixed(1) + '" y="' + (h - 5) + '" fill="#9ab" font-size="9">' + labels[i] + '</text>'; }
     });
-    return s + '</svg>';
+    return dyn(s + '</svg>', 'day', vals.map(function (v, i) { return [labels[i], Math.round(v)]; }), { k: 'day', w: w, h: h, pl: pl, iw: iw });
   }
 
   function catBars(rows, w, h) {   // rows: [label, valueK, win%]
@@ -64,7 +94,7 @@
       s += '<text x="' + cx.toFixed(1) + '" y="' + (h - 18) + '" fill="#9ab" font-size="9.5" text-anchor="middle">' + esc(r[0]) + '</text>';
       s += '<text x="' + cx.toFixed(1) + '" y="' + (h - 6) + '" fill="' + (r[2] >= 65 ? '#00e07a' : r[2] >= 50 ? '#ffbb00' : '#ff4466') + '" font-size="9.5" text-anchor="middle">' + r[2] + '% jeet</text>';
     });
-    return s + '</svg>';
+    return dyn(s + '</svg>', 'cat', rows.map(function (r) { return [r[0], r[1], r[2]]; }), { k: 'cat', w: w, h: h, pl: pl, iw: iw });
   }
 
   function card(title, body, sub) {
@@ -109,7 +139,7 @@
       tile('Best din', inr(best[1]) + ' · ' + dd(best[0]), G) +
       tile('Worst din', inr(worst[1]) + ' · ' + dd(worst[0]), R) + '</div>';
     h += card('📈 Cumulative net P&L',
-      seg('from', [['2026-07-01', '28 Jul se'], ['2026-10-10', '10 Oct se']], from) + lineChart(cv, lb, 360, 190) +
+      seg('from', [['2026-07-01', '28 Jul se'], ['2026-10-10', '10 Oct se']], from) + lineChart(cv, lb, 360, 190, days.map(function (x) { return x[1]; })) +
       '<div style="font-size:12px;color:' + DIM + ';margin-top:6px">' + days.length + ' din · ' + win + ' jeet / ' + (days.length - win) + ' haar · poora period (28 Jul se): ' + inr(tot) + '</div>');
     h += card('📊 Din ka net P&L', dayBars(days.map(function (x) { return x[1]; }), lb, 360, 130));
     var run = 0;
@@ -135,7 +165,8 @@
     h += card('❌ Loss journey — Cons (nuksaan ki wajah)', list(D.journeys.loss.cons, R, '✖'));
     h += card('🧭 Apne data se niyam (process, advice nahi)', list(D.rules, '#38bdf8', '→'));
     h += '<div style="font-size:10.5px;color:' + DIM + ';text-align:center;padding:6px 0 14px">Data: ' + esc(D.asOf) + ' tak. Gross P&L tradebook se, charges ka anuman. Not financial advice.</div>';
-    host.innerHTML = h;
+    host.innerHTML = '<style>.mt-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:mtd 1.1s ease-out forwards}@keyframes mtd{to{stroke-dashoffset:0}}#mt-root rect{transition:opacity .15s}#mt-root rect:hover{opacity:.7}</style>' + h;
+    bindCharts(host);
     host.querySelectorAll('[data-from]').forEach(function (b) { b.onclick = function () { from = b.getAttribute('data-from'); render(); }; });
     host.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { phase = b.getAttribute('data-ph'); render(); }; });
   }
