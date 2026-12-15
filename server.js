@@ -14222,6 +14222,19 @@ app.get('/api/renko-study', studyGuard, async (req, res) => {
         res.json({ success: true, years, ...study });
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
+// /api/maxpain-journal-study?days=N&format=text : RESEARCH ONLY. Auto Journal paper trades grouped by direction vs Max Pain (toward / away) and distance. Read-only.
+app.get('/api/maxpain-journal-study', studyGuard, async (req, res) => {
+    if (!dbPool) return res.json({ success: false, error: 'DB not connected' });
+    try {
+        const days = Math.max(1, Math.min(365, parseInt(req.query.days, 10) || 90));
+        const r = await dbPool.query(`SELECT direction, underlying, realized_pct, ctx FROM auto_journal_trades
+            WHERE source_table='telegram_live' AND instrument='NIFTY' AND state='CLOSED' AND ctx IS NOT NULL AND realized_pct IS NOT NULL AND fire_ts >= NOW() - ($1::int * INTERVAL '1 day') LIMIT 5000`, [days]);
+        const st = require('./src/utils/maxPainStudy').summarize(r.rows);
+        if (String(req.query.format || '') === 'text') return res.type('text/plain').send(require('./src/utils/maxPainStudy').formatText(st, days));
+        res.json({ success: true, days, ...st });
+    } catch (e) { res.status(500).json({ success: false, error: e.message }); }
+});
+
 app.get('/api/renko-journal-study', studyGuard, async (req, res) => {
     if (!dbPool) return res.json({ success: false, error: 'DB not connected' });
     try {
