@@ -1,0 +1,136 @@
+/* "Mera Trade" tab — read-only review of the owner's own broker tradebook.
+   The data is NOT in this repo (public). It is served by /api/my-trade-review (behind the app token) from a private server variable.
+   Display only: touches no signal, gate, journal or Nifty data. */
+(function () {
+  'use strict';
+  var D = null, from = '2026-10-10', phase = 'profit', busy = false;
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function inr(n) { var a = Math.abs(Math.round(n)); return (n < 0 ? '−' : n > 0 ? '+' : '') + '₹' + a.toLocaleString('en-IN'); }
+  function kfmt(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + 'K'; }
+  var G = 'var(--green)', R = 'var(--red)', DIM = 'var(--dim)';
+
+  function lineChart(vals, labels, w, h) {
+    if (!vals.length) return '';
+    var pl = 8, pr = 8, pt = 16, pb = 20, iw = w - pl - pr, ih = h - pt - pb;
+    var mn = Math.min(0, Math.min.apply(null, vals)), mx = Math.max(0, Math.max.apply(null, vals));
+    if (mx === mn) mx = mn + 1;
+    var X = function (i) { return pl + (vals.length === 1 ? iw / 2 : i * iw / (vals.length - 1)); };
+    var Y = function (v) { return pt + ih - (v - mn) / (mx - mn) * ih; };
+    var d = vals.map(function (v, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }).join(' ');
+    var peak = 0; vals.forEach(function (v, i) { if (v > vals[peak]) peak = i; });
+    var last = vals.length - 1, up = vals[last] >= 0;
+    var s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="display:block">';
+    s += '<line x1="' + pl + '" x2="' + (w - pr) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#555" stroke-dasharray="3 3"/>';
+    s += '<path d="' + d + ' L' + X(last).toFixed(1) + ' ' + Y(0).toFixed(1) + ' L' + X(0).toFixed(1) + ' ' + Y(0).toFixed(1) + ' Z" fill="' + (up ? 'rgba(0,255,136,.10)' : 'rgba(255,34,68,.10)') + '"/>';
+    s += '<path d="' + d + '" fill="none" stroke="' + (up ? '#00e07a' : '#ff4466') + '" stroke-width="2"/>';
+    s += '<circle cx="' + X(peak).toFixed(1) + '" cy="' + Y(vals[peak]).toFixed(1) + '" r="3.5" fill="#ffbb00"/>';
+    s += '<text x="' + Math.min(Math.max(X(peak), 40), w - 60).toFixed(1) + '" y="' + (Y(vals[peak]) - 6).toFixed(1) + '" fill="#ffbb00" font-size="10" text-anchor="middle">peak ' + inr(vals[peak]) + ' (' + labels[peak] + ')</text>';
+    s += '<circle cx="' + X(last).toFixed(1) + '" cy="' + Y(vals[last]).toFixed(1) + '" r="3.5" fill="' + (up ? '#00e07a' : '#ff4466') + '"/>';
+    s += '<text x="' + (w - pr) + '" y="' + (h - 5) + '" fill="#9ab" font-size="10" text-anchor="end">' + labels[last] + ' · ' + inr(vals[last]) + '</text>';
+    s += '<text x="' + pl + '" y="' + (h - 5) + '" fill="#9ab" font-size="10">' + labels[0] + '</text></svg>';
+    return s;
+  }
+
+  function dayBars(vals, labels, w, h) {
+    var pl = 6, pr = 6, pt = 8, pb = 20, iw = w - pl - pr, ih = h - pt - pb;
+    var mn = Math.min(0, Math.min.apply(null, vals)), mx = Math.max(0, Math.max.apply(null, vals));
+    var Y = function (v) { return pt + ih - (v - mn) / (mx - mn) * ih; };
+    var bw = iw / vals.length, s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="display:block">';
+    s += '<line x1="' + pl + '" x2="' + (w - pr) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#555"/>';
+    var lastMonth = '';
+    vals.forEach(function (v, i) {
+      var x = pl + i * bw, y0 = Y(0), y1 = Y(v);
+      s += '<rect x="' + (x + 0.5).toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + Math.max(bw - 1, 1).toFixed(1) + '" height="' + Math.max(Math.abs(y1 - y0), 0.8).toFixed(1) + '" fill="' + (v >= 0 ? '#00e07a' : '#ff4466') + '"/>';
+      var mo = labels[i].slice(3);
+      if (mo !== lastMonth) { lastMonth = mo; s += '<text x="' + x.toFixed(1) + '" y="' + (h - 5) + '" fill="#9ab" font-size="9">' + labels[i] + '</text>'; }
+    });
+    return s + '</svg>';
+  }
+
+  function catBars(rows, w, h) {   // rows: [label, valueK, win%]
+    var pl = 6, pr = 6, pt = 16, pb = 34, iw = w - pl - pr, ih = h - pt - pb;
+    var vs = rows.map(function (r) { return r[1]; });
+    var mn = Math.min(0, Math.min.apply(null, vs)), mx = Math.max(0, Math.max.apply(null, vs));
+    if (mx === mn) mx = mn + 1;
+    var Y = function (v) { return pt + ih - (v - mn) / (mx - mn) * ih; };
+    var slot = iw / rows.length, bw = Math.min(slot * 0.62, 38);
+    var s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="display:block">';
+    s += '<line x1="' + pl + '" x2="' + (w - pr) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="#555"/>';
+    rows.forEach(function (r, i) {
+      var cx = pl + slot * (i + 0.5), y0 = Y(0), y1 = Y(r[1]), top = Math.min(y0, y1);
+      s += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(Math.abs(y1 - y0), 1).toFixed(1) + '" rx="2" fill="' + (r[1] >= 0 ? '#00e07a' : '#ff4466') + '"/>';
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (r[1] >= 0 ? top - 3 : top + Math.abs(y1 - y0) + 10).toFixed(1) + '" fill="#cde" font-size="10" text-anchor="middle">' + kfmt(r[1]) + '</text>';
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (h - 18) + '" fill="#9ab" font-size="9.5" text-anchor="middle">' + esc(r[0]) + '</text>';
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (h - 6) + '" fill="' + (r[2] >= 65 ? '#00e07a' : r[2] >= 50 ? '#ffbb00' : '#ff4466') + '" font-size="9.5" text-anchor="middle">' + r[2] + '% jeet</text>';
+    });
+    return s + '</svg>';
+  }
+
+  function card(title, body, sub) {
+    return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;margin:0 0 12px;">' +
+      '<div style="font-weight:700;color:var(--bright);font-size:13px;letter-spacing:.4px;margin-bottom:' + (sub ? 2 : 8) + 'px">' + title + '</div>' +
+      (sub ? '<div style="font-size:11px;color:' + DIM + ';margin-bottom:8px">' + sub + '</div>' : '') + body + '</div>';
+  }
+  function list(items, col, icon) {
+    return '<ul style="margin:0;padding:0;list-style:none">' + items.map(function (t) {
+      return '<li style="display:flex;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06);font-size:12.5px;line-height:1.45;color:var(--text)"><span style="color:' + col + ';flex:none">' + icon + '</span><span>' + esc(t) + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  function seg(id, opts, cur) {
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">' + opts.map(function (o) {
+      var on = o[0] === cur;
+      return '<button data-' + id + '="' + o[0] + '" style="flex:1 1 auto;padding:7px 10px;border-radius:8px;border:1px solid ' + (on ? 'var(--accent)' : 'var(--border)') + ';background:' + (on ? 'rgba(129,140,248,.18)' : 'transparent') + ';color:' + (on ? 'var(--bright)' : DIM) + ';font-size:12px;cursor:pointer">' + o[1] + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function render() {
+    var host = $('mt-root'); if (!host || !D) return;
+    var days = D.daily.filter(function (x) { return x[0] >= from; });
+    var cum = 0, cv = days.map(function (x) { cum += x[1]; return cum; });
+    var lb = days.map(function (x) { return x[0].slice(8) + '/' + x[0].slice(5, 7); });
+    var tot = D.daily.reduce(function (a, x) { return a + x[1]; }, 0);
+    var win = days.filter(function (x) { return x[1] > 0; }).length;
+    var ph = D.phases[phase];
+    var h = '';
+    h += '<div style="font-size:11px;color:' + DIM + ';margin:0 0 10px;line-height:1.5">' + esc(D.source) + '. Sirf record, signals ya trades par koi asar nahi. Advice nahi.</div>';
+    h += card('📈 Cumulative net P&L',
+      seg('from', [['2026-07-01', '28 Jul se'], ['2026-10-10', '10 Oct se']], from) + lineChart(cv, lb, 360, 190) +
+      '<div style="font-size:12px;color:' + DIM + ';margin-top:6px">' + days.length + ' din · ' + win + ' jeet / ' + (days.length - win) + ' haar · poora period (28 Jul se): ' + inr(tot) + '</div>');
+    h += card('📊 Din ka net P&L', dayBars(days.map(function (x) { return x[1]; }), lb, 360, 130));
+    h += card('🗓️ Mahine ka hisaab', '<table style="width:100%;border-collapse:collapse;font-size:12.5px">' +
+      '<tr style="color:' + DIM + '"><td>Mahina</td><td style="text-align:right">Net</td><td style="text-align:right">Jeet</td><td style="text-align:right">Haar</td></tr>' +
+      D.months.map(function (m) { return '<tr style="border-top:1px solid rgba(255,255,255,.06)"><td style="padding:5px 0">' + m.m + '</td><td style="text-align:right;color:' + (m.net >= 0 ? G : R) + '">' + inr(m.net) + '</td><td style="text-align:right">' + m.win + '</td><td style="text-align:right">' + m.loss + '</td></tr>'; }).join('') + '</table>');
+    h += '<div style="font-size:12px;color:' + DIM + ';margin:4px 2px 6px;letter-spacing:1px">PHASE KE HISAAB SE KYA KAAM KIYA</div>';
+    h += seg('ph', [['profit', '✅ Profit phase'], ['loss1', '🔻 Aug–Sep'], ['loss2', '🔻 Dec']], phase);
+    h += '<div style="font-weight:700;color:var(--bright);font-size:13px;margin:2px 0 8px">' + esc(ph.label) + '</div>';
+    h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px">' + ph.stats.map(function (s) {
+      return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:8px;text-align:center"><div style="font-size:10px;color:' + DIM + '">' + esc(s[0]) + '</div><div style="font-size:13px;color:var(--bright);font-weight:700">' + esc(s[1]) + '</div></div>';
+    }).join('') + '</div>';
+    h += card('⏰ Entry ka samay (₹ hazaar)', catBars(ph.hour, 360, 170));
+    h += card('⏱️ Kitni der pakda (₹ hazaar)', catBars(ph.hold, 360, 170), 'Isi phase mein jaldi exit aur der se pakadne ka farak.');
+    h += card('📅 Expiry mein kitne din bache the (₹ hazaar)', catBars(ph.dte, 360, 170));
+    h += card('✅ Profit journey — Pros', list(D.journeys.profit.pros, G, '✔'));
+    h += card('⚠️ Profit journey — Cons (chhupa risk)', list(D.journeys.profit.cons, '#ffbb00', '!'));
+    h += card('🔻 Loss journey — Pros (jo tab bhi sahi tha)', list(D.journeys.loss.pros, G, '✔'));
+    h += card('❌ Loss journey — Cons (nuksaan ki wajah)', list(D.journeys.loss.cons, R, '✖'));
+    h += card('🧭 Apne data se niyam (process, advice nahi)', list(D.rules, '#38bdf8', '→'));
+    h += '<div style="font-size:10.5px;color:' + DIM + ';text-align:center;padding:6px 0 14px">Data: ' + esc(D.asOf) + ' tak. Gross P&L tradebook se, charges ka anuman. Not financial advice.</div>';
+    host.innerHTML = h;
+    host.querySelectorAll('[data-from]').forEach(function (b) { b.onclick = function () { from = b.getAttribute('data-from'); render(); }; });
+    host.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { phase = b.getAttribute('data-ph'); render(); }; });
+  }
+
+  function load() {
+    var host = $('mt-root'); if (!host) return;
+    if (D) { render(); return; }
+    if (busy) return; busy = true;
+    host.textContent = 'Load ho raha hai…';
+    var tok = ''; try { tok = localStorage.getItem('vn_token') || ''; } catch (e) { }
+    fetch('/api/my-trade-review', { headers: tok ? { 'X-App-Token': tok } : {}, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) { busy = false; if (!j.success) { host.textContent = j.msg || 'Data nahi mila.'; return; } D = j.data; render(); })
+      .catch(function (e) { busy = false; host.textContent = 'Load nahi hua (' + e.message + '). Dobara tab kholo.'; });
+  }
+  window.MyTrade = { load: load };
+})();

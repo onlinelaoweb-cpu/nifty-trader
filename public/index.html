@@ -3742,6 +3742,13 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
 <!-- PANEL: TOOLS                       -->
 <!-- ═══════════════════════════════════ -->
 <!-- PANEL: PAPER TRADE (27 Nov) — own tab. Virtual Nifty option trades, kept in this browser only; filled by /js/paper-trade.js; touches no broker, signal or journal -->
+<!-- PANEL: MERA TRADE — read-only review of the owner's own broker tradebook (data comes from /api/my-trade-review, private server variable; nothing here touches signals/trades) -->
+<div class="panel" id="panel-mytrade">
+  <div class="tools-wrap">
+    <div id="mt-root" style="font-size:13px;color:var(--text)">Load ho raha hai…</div>
+  </div>
+</div>
+
 <div class="panel" id="panel-paper">
   <div class="tools-wrap">
     <div class="ptx-seg" id="paper-sub" style="margin-bottom:10px;"><button data-sub="trade" class="on">📝 Trade</button><button data-sub="learn">📚 Seekho</button></div>
@@ -3910,6 +3917,9 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
 
     <div style="font-size:10px;color:var(--dim);letter-spacing:1.5px;padding:8px 6px 2px;opacity:0.65;border-top:1px solid rgba(255,255,255,0.06);margin-top:4px;">TRACKING</div>
     <button class="more-item" onclick="switchTabFromMore('signalAccuracy')"><span>🎯</span>TRACK RECORD</button>
+
+    <div style="font-size:10px;color:var(--dim);letter-spacing:1.5px;padding:8px 6px 2px;opacity:0.65;border-top:1px solid rgba(255,255,255,0.06);margin-top:4px;">MERA APNA TRADE</div>
+    <button class="more-item" onclick="switchTabFromMore('mytrade')"><span>🧾</span>MERA TRADE</button>
   </div>
 </div>
 
@@ -3934,6 +3944,7 @@ function _initDesktopLayout() {
     { id: 'crude',     icon: '🛢️', label: 'CRUDE LIVE' },
     { id: 'bitcoin',   icon: '₿', label: 'BITCOIN' },
     { id: 'signalAccuracy', icon: '🎯', label: 'TRACK RECORD' },
+    { id: 'mytrade',   icon: '🧾', label: 'MERA TRADE' },
   ];
 
   // Build sidebar
@@ -4282,6 +4293,7 @@ const TAB_LABELS = {
   bitcoin:   { icon: '₿', label: 'BITCOIN' },
   paper: { icon: '📝', label: 'PAPER TRADE' },
   signalAccuracy: { icon: '🎯', label: 'TRACK RECORD' },
+  mytrade: { icon: '🧾', label: 'MERA TRADE' },
 };
 
 function _switchTabCore(name,btn){
@@ -4351,6 +4363,7 @@ function _switchTabCore(name,btn){
   } else {
     if (_signalAccuracyTabTimer) { clearInterval(_signalAccuracyTabTimer); _signalAccuracyTabTimer = null; }
   }
+  if(name==='mytrade' && window.MyTrade) window.MyTrade.load();
   if(name==='breadth'||name==='global'){
     // Render immediately from cache — no loading flicker
     if(_lastState){
@@ -9665,6 +9678,7 @@ function renderVolumeScannerUI(d) {
 <script src="/js/fyers-usage-card.js" defer></script>
 <script src="/js/order-ticket.js" defer></script>
 <script src="/js/paper-trade.js" defer></script>
+<script src="/js/my-trade.js" defer></script>
 <script src="/js/learn.js" defer></script>
 <script src="/js/commodity-pulse.js" defer></script>
 <script src="/js/signal-verdict.js" defer></script>

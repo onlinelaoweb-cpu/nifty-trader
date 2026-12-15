@@ -14222,6 +14222,16 @@ app.get('/api/renko-study', studyGuard, async (req, res) => {
         res.json({ success: true, years, ...study });
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
+// /api/my-trade-review : the owner's own tradebook review for the "Mera Trade" tab. The data lives in the private server variable MY_TRADE_REVIEW_JSON
+// (this repo is public, so it is deliberately NOT committed). Only served when an APP_TOKEN is configured (the /api gate above then enforces it).
+app.get('/api/my-trade-review', (req, res) => {
+    if (!process.env.APP_TOKEN) return res.status(403).json({ success: false, msg: 'APP_TOKEN set nahi hai - private data band.' });
+    const raw = process.env.MY_TRADE_REVIEW_JSON;
+    if (!raw) return res.json({ success: false, msg: 'Data abhi load nahi hua.' });
+    try { res.set('Cache-Control', 'no-store'); return res.json({ success: true, data: JSON.parse(raw) }); }
+    catch (e) { return res.status(500).json({ success: false, msg: 'Data kharab hai.' }); }
+});
+
 // /api/maxpain-journal-study?days=N&format=text : RESEARCH ONLY. Auto Journal paper trades grouped by direction vs Max Pain (toward / away) and distance. Read-only.
 app.get('/api/maxpain-journal-study', studyGuard, async (req, res) => {
     if (!dbPool) return res.json({ success: false, error: 'DB not connected' });
