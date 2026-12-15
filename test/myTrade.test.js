@@ -36,4 +36,16 @@ t('stamp formats', () => {
     assert.strictEqual(m.parseStamp('2026-12-15T10:05:01'), '2026-12-15 10:05:01');
     assert.strictEqual(m.parseStamp('15/12/2026'), '2026-12-15 00:00:00');
 });
+t('extra: lots, episodes, trades/day, merge', () => {
+    const r = m.processUpload(Buffer.from(csv));
+    assert.strictEqual(r.extra.lots.length, 3);                     // 10 closed @d5, 10 closed + 10 expired @d6
+    assert.deepStrictEqual(r.extra.lots[0].slice(0, 3), ['2026-01-05', 10, 300]);   // closed date, entry hour, hold secs
+    assert.strictEqual(r.extra.lots[0][4], 3);                      // 3 days to expiry
+    assert.strictEqual(r.extra.eps.length, 2);                      // one contract x two days
+    assert.deepStrictEqual(r.extra.ntr, [['2026-01-05', 2], ['2026-01-06', 3]]);
+    const c2 = hdr + '\nXYZ OPT 100CE,100,2026-01-08,2026-01-06 10:00:00,BUY,5,1\nXYZ OPT 100CE,100,2026-01-08,2026-01-06 10:01:00,SELL,5,2';
+    const mg = m.mergeStore({ days: r.days, extra: r.extra }, m.processUpload(Buffer.from(c2)));
+    assert.strictEqual(mg.days.length, 2); assert.strictEqual(mg.extra.lots.length, 2);   // 6 Jan replaced, 5 Jan kept
+    assert.strictEqual(mg.days[1][1], Math.round(5 - 10 * m.CHARGE_RATE));
+});
 console.log(pass + ' passed');

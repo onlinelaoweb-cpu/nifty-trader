@@ -3,7 +3,7 @@
    Display only: touches no signal, gate, journal or Nifty data. */
 (function () {
   'use strict';
-  var D = null, from = '2026-10-10', phase = 'profit', busy = false, upMsg = '';
+  var D = null, from = '2026-10-10', phase = 'profit', busy = false, upMsg = '', rFrom = '', rTo = '';
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function inr(n) { var a = Math.abs(Math.round(n)); return (n < 0 ? '−' : n > 0 ? '+' : '') + '₹' + a.toLocaleString('en-IN'); }
@@ -23,6 +23,7 @@
       var g = JSON.parse(svg.getAttribute('data-g')), pts = JSON.parse(svg.getAttribute('data-p'));
       var ro = svg.nextElementSibling, xl = svg.querySelector('.mt-x');
       function at(ev) {
+        if (!pts.length) return;
         var r = svg.getBoundingClientRect(); if (!r.width) return;
         var vx = (ev.clientX - r.left) / r.width * g.w, i, cx;
         if (g.k === 'line') { i = Math.round((vx - g.pl) / g.iw * (pts.length - 1)); cx = g.pl + (pts.length === 1 ? g.iw / 2 : i * g.iw / (pts.length - 1)); }
@@ -114,6 +115,36 @@
     }).join('') + '</div>';
   }
 
+
+  // Range analysis from the uploaded tradebook's lots / episodes (computed in the browser from private data). Same definitions as the static phases.
+  function rangeDates() { return (D.extra && D.extra.ntr || []).map(function (x) { return x[0]; }); }
+  function presetRange(n) { var ds = rangeDates(); if (!ds.length) return; rTo = ds[ds.length - 1]; rFrom = n ? ds[Math.max(0, ds.length - n)] : ds[0]; }
+  function rangePhase() {
+    var X = D.extra, a = rFrom, b = rTo;
+    var L = X.lots.filter(function (l) { return l[0] >= a && l[0] <= b; });
+    var E = X.eps.filter(function (e) { return e[0] >= a && e[0] <= b; });
+    var dd2 = D.daily.filter(function (x) { return x[0] >= a && x[0] <= b; });
+    var nt = X.ntr.filter(function (x) { return x[0] >= a && x[0] <= b; });
+    function grp(keyFn, labels) {
+      var m = {}; L.forEach(function (l) { var k = keyFn(l); if (k === null) return; var o = m[k] || (m[k] = [0, 0, 0]); o[0] += l[3]; o[1]++; if (l[3] > 0) o[2]++; });
+      return labels.filter(function (lb) { return m[lb[0]]; }).map(function (lb) { var o = m[lb[0]]; return [lb[1], Math.round(o[0] / 100) / 10, Math.round(100 * o[2] / o[1])]; });
+    }
+    var hrs = [[9, '09:xx'], [10, '10:xx'], [11, '11:xx'], [12, '12:xx'], [13, '13:xx'], [14, '14:xx'], [15, '15:xx']];
+    var hold = grp(function (l) { return l[2] < 120 ? 0 : l[2] < 600 ? 1 : l[2] < 1800 ? 2 : 3; }, [[0, '<2 min'], [1, '2-10 min'], [2, '10-30 min'], [3, '30+ min']]);
+    var dte = grp(function (l) { return l[4] < 0 ? null : Math.min(l[4], 4); }, [[0, 'Expiry din'], [1, '1 din'], [2, '2 din'], [3, '3 din'], [4, '4+ din']]);
+    var w = E.filter(function (e) { return e[1] > 0; }), lo = E.filter(function (e) { return e[1] <= 0; });
+    var sum = function (arr) { return arr.reduce(function (t, e) { return t + e[1]; }, 0); };
+    var worst = E.reduce(function (m, e) { return e[1] < m ? e[1] : m; }, 0);
+    var net = dd2.reduce(function (t, x) { return t + x[1]; }, 0), wd = dd2.filter(function (x) { return x[1] > 0; }).length;
+    var dn = nt.length ? nt.reduce(function (t, x) { return t + x[1]; }, 0) / nt.length : 0;
+    return {
+      label: 'Meri range: ' + a.slice(8) + '/' + a.slice(5, 7) + ' – ' + b.slice(8) + '/' + b.slice(5, 7) + ' · net ' + inr(net) + ' · sabse bada haar ' + inr(worst),
+      stats: [['Episodes', String(E.length)], ['Win rate', E.length ? Math.round(100 * w.length / E.length) + '%' : '-'], ['Avg jeet', w.length ? inr(sum(w) / w.length) : '-'],
+        ['Avg haar', lo.length ? inr(sum(lo) / lo.length) : '-'], ['Jeet wale din', wd + ' / ' + dd2.length], ['Trades/din', dn.toFixed(1)]],
+      hour: grp(function (l) { return l[1]; }, hrs), hold: hold, dte: dte, empty: !L.length
+    };
+  }
+
   function render() {
     var host = $('mt-root'); if (!host || !D) return;
     var days = D.daily.filter(function (x) { return x[0] >= from; });
@@ -121,7 +152,9 @@
     var lb = days.map(function (x) { return x[0].slice(8) + '/' + x[0].slice(5, 7); });
     var tot = D.daily.reduce(function (a, x) { return a + x[1]; }, 0);
     var win = days.filter(function (x) { return x[1] > 0; }).length;
-    var ph = D.phases[phase];
+    if (phase === 'range' && !D.extra) phase = 'profit';
+    if (phase === 'range' && (!rFrom || !rTo)) presetRange(20);
+    var ph = phase === 'range' ? rangePhase() : D.phases[phase];
     var h = '';
     h += '<div style="font-size:11px;color:' + DIM + ';margin:0 0 10px;line-height:1.5">' + esc(D.source) + '. Sirf record, signals ya trades par koi asar nahi. Advice nahi.</div>';
     var up = D.upload, upTxt = up ? ('Last upload: ' + esc(up.from) + ' → ' + esc(up.to) + ' · ' + up.trades + ' trades · ' + up.tradingDays + ' din · net ' + inr(up.total) + (up.warnings && up.warnings.length ? '<br>⚠️ ' + up.warnings.map(esc).join('<br>⚠️ ') : '')) : 'Abhi koi upload nahi. Data 15 Dec tak ka (analysis wala).';
@@ -159,11 +192,18 @@
       '<tr style="color:' + DIM + '"><td>Mahina</td><td style="text-align:right">Net</td><td style="text-align:right">Jeet</td><td style="text-align:right">Haar</td></tr>' +
       D.months.map(function (m) { return '<tr style="border-top:1px solid rgba(255,255,255,.06)"><td style="padding:5px 0">' + m.m + '</td><td style="text-align:right;color:' + (m.net >= 0 ? G : R) + '">' + inr(m.net) + '</td><td style="text-align:right">' + m.win + '</td><td style="text-align:right">' + m.loss + '</td></tr>'; }).join('') + '</table>');
     h += '<div style="font-size:12px;color:' + DIM + ';margin:4px 2px 6px;letter-spacing:1px">PHASE KE HISAAB SE KYA KAAM KIYA</div>';
-    h += seg('ph', [['profit', '✅ Profit phase'], ['loss1', '🔻 Aug–Sep'], ['loss2', '🔻 Dec']], phase);
+    h += seg('ph', [['profit', '✅ Profit phase'], ['loss1', '🔻 Aug–Sep'], ['loss2', '🔻 Dec']].concat(D.extra ? [['range', '📆 Meri range']] : []), phase);
+    if (phase === 'range') {
+      var ip = 'style="padding:6px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--bright);font-size:12px"';
+      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px"><input type="date" id="mt-rf" value="' + esc(rFrom) + '" ' + ip + '><span style="color:' + DIM + '">→</span><input type="date" id="mt-rt" value="' + esc(rTo) + '" ' + ip + '></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px"><button data-pre="10" style="' + 'padding:5px 9px;border-radius:8px;border:1px solid var(--border);background:transparent;color:' + DIM + ';font-size:11.5px;cursor:pointer">Pichhle 10 din</button><button data-pre="20" style="padding:5px 9px;border-radius:8px;border:1px solid var(--border);background:transparent;color:' + DIM + ';font-size:11.5px;cursor:pointer">20 din</button><button data-pre="0" style="padding:5px 9px;border-radius:8px;border:1px solid var(--border);background:transparent;color:' + DIM + ';font-size:11.5px;cursor:pointer">Poora upload</button></div>' +
+        '<div style="font-size:10.5px;color:' + DIM + ';margin:0 0 8px">Ye numbers upload ki hui file se auto bante hain. Pros/cons ka text neeche weekly aap likhwate ho.</div>';
+    }
     h += '<div style="font-weight:700;color:var(--bright);font-size:13px;margin:2px 0 8px">' + esc(ph.label) + '</div>';
     h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px">' + ph.stats.map(function (s) {
       return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:8px;text-align:center"><div style="font-size:10px;color:' + DIM + '">' + esc(s[0]) + '</div><div style="font-size:13px;color:var(--bright);font-weight:700">' + esc(s[1]) + '</div></div>';
     }).join('') + '</div>';
+    if (ph.empty) h += '<div style="font-size:12.5px;color:' + DIM + ';padding:10px 0">Is range mein koi band hua trade nahi mila.</div>';
     h += card('⏰ Entry ka samay (₹ hazaar)', catBars(ph.hour, 360, 170));
     h += card('⏱️ Kitni der pakda (₹ hazaar)', catBars(ph.hold, 360, 170), 'Isi phase mein jaldi exit aur der se pakadne ka farak.');
     h += card('📅 Expiry mein kitne din bache the (₹ hazaar)', catBars(ph.dte, 360, 170));
@@ -177,6 +217,10 @@
     bindCharts(host);
     bindUpload(host);
     host.querySelectorAll('[data-from]').forEach(function (b) { b.onclick = function () { from = b.getAttribute('data-from'); render(); }; });
+    var rf = $('mt-rf'), rt = $('mt-rt');
+    if (rf) rf.onchange = function () { if (rf.value) { rFrom = rf.value; if (rFrom > rTo) rTo = rFrom; render(); } };
+    if (rt) rt.onchange = function () { if (rt.value) { rTo = rt.value; if (rTo < rFrom) rFrom = rTo; render(); } };
+    host.querySelectorAll('[data-pre]').forEach(function (b) { b.onclick = function () { presetRange(+b.getAttribute('data-pre')); render(); }; });
     host.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { phase = b.getAttribute('data-ph'); render(); }; });
   }
 

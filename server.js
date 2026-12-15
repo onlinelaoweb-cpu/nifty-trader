@@ -14227,6 +14227,7 @@ app.get('/api/renko-study', studyGuard, async (req, res) => {
 const myTradeLib = require('./src/utils/myTrade');
 async function _myTradeTable() {
     await dbPool.query(`CREATE TABLE IF NOT EXISTS my_trade_upload (id INT PRIMARY KEY, days JSONB NOT NULL, summary JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    await dbPool.query(`ALTER TABLE my_trade_upload ADD COLUMN IF NOT EXISTS extra JSONB`);
 }
 app.get('/api/my-trade-review', async (req, res) => {
     if (!process.env.APP_TOKEN) return res.status(403).json({ success: false, msg: 'APP_TOKEN set nahi hai - private data band.' });
@@ -14237,12 +14238,13 @@ app.get('/api/my-trade-review', async (req, res) => {
     try {   // uploaded tradebook days override same-date static days; hour/hold/DTE graphs and journeys stay as analysed
         if (dbPool) {
             await _myTradeTable();
-            const r = await dbPool.query('SELECT days, summary, updated_at FROM my_trade_upload WHERE id=1');
+            const r = await dbPool.query('SELECT days, summary, extra, updated_at FROM my_trade_upload WHERE id=1');
             if (r.rows.length) {
                 data.daily = myTradeLib.mergeDaily(data.daily, r.rows[0].days);
                 data.months = myTradeLib.monthsFrom(data.daily);
                 data.asOf = data.daily[data.daily.length - 1][0];
                 data.upload = Object.assign({}, r.rows[0].summary, { at: r.rows[0].updated_at });
+                if (r.rows[0].extra) data.extra = r.rows[0].extra;   // lots / episodes / trades-per-day for the range analysis
             }
         }
     } catch (e) { console.warn('[MyTrade] upload merge failed:', e.message); }
@@ -14257,8 +14259,12 @@ app.post('/api/my-trade-upload', express.raw({ type: () => true, limit: '6mb' })
     try {
         const out = myTradeLib.processUpload(req.body);
         await _myTradeTable();
-        await dbPool.query(`INSERT INTO my_trade_upload (id, days, summary, updated_at) VALUES (1, $1::jsonb, $2::jsonb, NOW())
-            ON CONFLICT (id) DO UPDATE SET days = EXCLUDED.days, summary = EXCLUDED.summary, updated_at = NOW()`, [JSON.stringify(out.days), JSON.stringify(out.summary)]);
+        const prev = await dbPool.query('SELECT days, extra FROM my_trade_upload WHERE id=1');
+        const merged = myTradeLib.mergeStore(prev.rows.length ? prev.rows[0] : null, out);
+        out.summary.from = merged.days[0][0]; out.summary.to = merged.days[merged.days.length - 1][0]; out.summary.tradingDays = merged.days.length;
+        out.summary.total = merged.days.reduce((a, x) => a + x[1], 0);
+        await dbPool.query(`INSERT INTO my_trade_upload (id, days, summary, extra, updated_at) VALUES (1, $1::jsonb, $2::jsonb, $3::jsonb, NOW())
+            ON CONFLICT (id) DO UPDATE SET days = EXCLUDED.days, summary = EXCLUDED.summary, extra = EXCLUDED.extra, updated_at = NOW()`, [JSON.stringify(merged.days), JSON.stringify(out.summary), JSON.stringify(merged.extra)]);
         res.json({ success: true, summary: out.summary });
     } catch (e) { res.json({ success: false, msg: e.message }); }
 });

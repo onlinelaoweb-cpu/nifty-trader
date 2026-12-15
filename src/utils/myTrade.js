@@ -131,7 +131,7 @@ function rowsToTrades(rows) {
         }
         if (!side || !(qty > 0) || !isFinite(px) || !ts) { skipped++; continue; }
         const key = [String(r[c.sym]).trim(), c.strike >= 0 ? String(r[c.strike]).trim() : '', c.exp >= 0 ? String(r[c.exp]).trim() : '', c.ot >= 0 ? String(r[c.ot]).trim() : ''].join('|');
-        trades.push({ key, ts, side, qty, px, idx: trades.length });
+        trades.push({ key, ts, side, qty, px, idx: trades.length, exp: c.exp >= 0 ? parseStamp(r[c.exp]) : null });
     }
     return { trades, skipped };
 }
@@ -139,24 +139,26 @@ function rowsToTrades(rows) {
 // ---------- FIFO ----------
 function dailyFromTrades(trades) {
     const t = trades.slice().sort((a, b) => a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.idx - b.idx);
-    const books = {}, day = {};
+    const books = {}, day = {}, lots = [];
     const add = d => day[d] || (day[d] = { gross: 0, sell: 0, n: 0 });
     for (const x of t) {
         const d = x.ts.slice(0, 10), D = add(d); D.n++;
         if (x.side === 'SELL') D.sell += x.qty * x.px;
-        const b = books[x.key] || (books[x.key] = []);       // lots: {q: signed qty, px}
+        const b = books[x.key] || (books[x.key] = []);       // lots: {q: signed qty, px, ts}
         let q = x.side === 'BUY' ? x.qty : -x.qty;
         while (q !== 0 && b.length && Math.sign(b[0].q) !== Math.sign(q)) {
             const m = Math.min(Math.abs(q), Math.abs(b[0].q));
             const dir = b[0].q > 0 ? 1 : -1;                      // closing a long (sell) or a short (buy)
-            D.gross += dir * (x.px - b[0].px) * m;
+            const pl = dir * (x.px - b[0].px) * m;
+            D.gross += pl;
+            lots.push({ d, key: x.key, ots: b[0].ts, cts: x.ts, pnl: pl, qty: m, exp: x.exp });
             b[0].q -= dir * m; q += dir * m; if (Math.abs(b[0].q) < 1e-9) b.shift();
         }
-        if (q !== 0) b.push({ q, px: x.px });
+        if (q !== 0) b.push({ q, px: x.px, ts: x.ts });
     }
     let open = 0; Object.keys(books).forEach(k => books[k].forEach(l => { open += Math.abs(l.q); }));
     const days = Object.keys(day).sort().map(d => ({ d, gross: day[d].gross, chg: day[d].sell * CHARGE_RATE, net: day[d].gross - day[d].sell * CHARGE_RATE, n: day[d].n }));
-    return { days, openQty: open };
+    return { days, openQty: open, lots };
 }
 
 function monthsFrom(daily) {   // daily: [[date, net]]
@@ -170,6 +172,16 @@ function monthsFrom(daily) {   // daily: [[date, net]]
     return out;
 }
 
+// compact private detail kept in the DB so the tab can slice any date range: lots [closeDate, entryHH, holdSec, pnl, dte|-1], eps [closeDate, pnl] (per contract per day), ntr [date, nTrades]
+function compact(fifo, tradesPerDay) {
+    const dayDiff = (a, b) => Math.round((Date.parse(a.slice(0, 10)) - Date.parse(b.slice(0, 10))) / 86400000);
+    return {
+        lots: fifo.lots.map(l => [l.d, +l.ots.slice(11, 13), Math.max(0, Math.round((Date.parse(l.cts.replace(' ', 'T') + 'Z') - Date.parse(l.ots.replace(' ', 'T') + 'Z')) / 1000)), Math.round(l.pnl * 100) / 100, l.exp ? dayDiff(l.exp, l.ots) : -1]),
+        eps: (() => { const g = {}; fifo.lots.forEach(l => { const k = l.d + '|' + l.key; g[k] = (g[k] || 0) + l.pnl; }); return Object.keys(g).sort().map(k => [k.slice(0, 10), Math.round(g[k] * 100) / 100]); })(),   // episode = one contract traded on one (closing) day
+        ntr: tradesPerDay
+    };
+}
+
 // bytes -> { days:[[date,net]], summary }
 function processUpload(buf) {
     if (!Buffer.isBuffer(buf) || buf.length < 20) throw new Error('File khali hai.');
@@ -179,11 +191,12 @@ function processUpload(buf) {
     const rows = isZip ? parseXlsx(buf) : parseCsv(buf.toString('utf8'));
     const { trades, skipped } = rowsToTrades(rows);
     if (!trades.length) throw new Error('Koi valid trade row nahi mili.');
-    const { days, openQty } = dailyFromTrades(trades);
+    const { days, openQty, lots } = dailyFromTrades(trades);
     const warnings = [];
     if (openQty > 0) warnings.push('Kuch position band nahi hui (' + openQty + ' qty open). Shayad file ka period beech se shuru hota hai; us contract ka P&L adhura ho sakta hai.');
     if (skipped > 0) warnings.push(skipped + ' row skip hui (header/footer ya samajh nahi aayi).');
     return {
+        extra: compact({ lots }, days.map(x => [x.d, x.n])),
         days: days.map(x => [x.d, Math.round(x.net)]),
         summary: { rows: rows.length, trades: trades.length, from: days[0].d, to: days[days.length - 1].d, tradingDays: days.length, openQty, skipped, total: Math.round(days.reduce((a, x) => a + x.net, 0)), warnings }
     };
@@ -195,4 +208,19 @@ function mergeDaily(staticDaily, uploaded) {
     return Object.keys(map).sort().map(d => [d, map[d]]);
 }
 
-module.exports = { parseCsv, parseXlsx, rowsToTrades, dailyFromTrades, monthsFrom, processUpload, mergeDaily, parseStamp, CHARGE_RATE };
+// A new upload replaces the dates it contains; dates only in the older upload are kept (lots/eps/ntr follow the same rule).
+function mergeStore(old, nw) {
+    if (!old) return { days: nw.days, extra: nw.extra };
+    const set = new Set(nw.days.map(x => x[0]));
+    const oe = old.extra || { lots: [], eps: [], ntr: [] };
+    return {
+        days: mergeDaily(old.days, nw.days),
+        extra: {
+            lots: oe.lots.filter(l => !set.has(l[0])).concat(nw.extra.lots).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
+            eps: oe.eps.filter(e => !set.has(e[0])).concat(nw.extra.eps).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
+            ntr: oe.ntr.filter(x => !set.has(x[0])).concat(nw.extra.ntr).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
+        }
+    };
+}
+
+module.exports = { mergeStore, parseCsv, parseXlsx, rowsToTrades, dailyFromTrades, monthsFrom, processUpload, mergeDaily, parseStamp, CHARGE_RATE };
