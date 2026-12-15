@@ -94,10 +94,29 @@
     var ph = D.phases[phase];
     var h = '';
     h += '<div style="font-size:11px;color:' + DIM + ';margin:0 0 10px;line-height:1.5">' + esc(D.source) + '. Sirf record, signals ya trades par koi asar nahi. Advice nahi.</div>';
+    var all = 0, peakV = -Infinity, peakD = '', best = D.daily[0], worst = D.daily[0], from10 = 0, c10 = 0;
+    D.daily.forEach(function (x) {
+      all += x[1]; if (x[0] >= '2026-10-10') { c10 += x[1]; if (c10 > peakV) { peakV = c10; peakD = x[0]; } }
+      if (x[1] > best[1]) best = x; if (x[1] < worst[1]) worst = x;
+    });
+    var dd = function (s) { return s.slice(8) + '/' + s.slice(5, 7); };
+    var tile = function (t, v, c) { return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:8px;text-align:center"><div style="font-size:10px;color:' + DIM + '">' + t + '</div><div style="font-size:13px;font-weight:700;color:' + c + '">' + v + '</div></div>'; };
+    h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px">' +
+      tile('Total net (28 Jul se)', inr(all), all >= 0 ? G : R) +
+      tile('10 Oct se net', inr(c10), c10 >= 0 ? G : R) +
+      tile('Peak (10 Oct se)', inr(peakV) + ' · ' + dd(peakD), G) +
+      tile('Peak se ab tak', inr(c10 - peakV), R) +
+      tile('Best din', inr(best[1]) + ' · ' + dd(best[0]), G) +
+      tile('Worst din', inr(worst[1]) + ' · ' + dd(worst[0]), R) + '</div>';
     h += card('📈 Cumulative net P&L',
       seg('from', [['2026-07-01', '28 Jul se'], ['2026-10-10', '10 Oct se']], from) + lineChart(cv, lb, 360, 190) +
       '<div style="font-size:12px;color:' + DIM + ';margin-top:6px">' + days.length + ' din · ' + win + ' jeet / ' + (days.length - win) + ' haar · poora period (28 Jul se): ' + inr(tot) + '</div>');
     h += card('📊 Din ka net P&L', dayBars(days.map(function (x) { return x[1]; }), lb, 360, 130));
+    var run = 0;
+    var rows = days.map(function (x) { run += x[1]; return [x[0], x[1], run]; }).reverse();
+    h += card('🧾 Din-ba-din P&L (naya upar)', '<div style="max-height:320px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">' +
+      '<tr style="color:' + DIM + '"><td>Din</td><td style="text-align:right">Net</td><td style="text-align:right">Cumulative</td></tr>' +
+      rows.map(function (r) { return '<tr style="border-top:1px solid rgba(255,255,255,.06)"><td style="padding:5px 0">' + dd(r[0]) + '</td><td style="text-align:right;color:' + (r[1] >= 0 ? G : R) + '">' + inr(r[1]) + '</td><td style="text-align:right;color:' + DIM + '">' + inr(r[2]) + '</td></tr>'; }).join('') + '</table></div>');
     h += card('🗓️ Mahine ka hisaab', '<table style="width:100%;border-collapse:collapse;font-size:12.5px">' +
       '<tr style="color:' + DIM + '"><td>Mahina</td><td style="text-align:right">Net</td><td style="text-align:right">Jeet</td><td style="text-align:right">Haar</td></tr>' +
       D.months.map(function (m) { return '<tr style="border-top:1px solid rgba(255,255,255,.06)"><td style="padding:5px 0">' + m.m + '</td><td style="text-align:right;color:' + (m.net >= 0 ? G : R) + '">' + inr(m.net) + '</td><td style="text-align:right">' + m.win + '</td><td style="text-align:right">' + m.loss + '</td></tr>'; }).join('') + '</table>');
