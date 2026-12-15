@@ -3,7 +3,7 @@
    Display only: touches no signal, gate, journal or Nifty data. */
 (function () {
   'use strict';
-  var D = null, from = '2026-10-10', phase = 'profit', busy = false;
+  var D = null, from = '2026-10-10', phase = 'profit', busy = false, upMsg = '';
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function inr(n) { var a = Math.abs(Math.round(n)); return (n < 0 ? '−' : n > 0 ? '+' : '') + '₹' + a.toLocaleString('en-IN'); }
@@ -124,6 +124,14 @@
     var ph = D.phases[phase];
     var h = '';
     h += '<div style="font-size:11px;color:' + DIM + ';margin:0 0 10px;line-height:1.5">' + esc(D.source) + '. Sirf record, signals ya trades par koi asar nahi. Advice nahi.</div>';
+    var up = D.upload, upTxt = up ? ('Last upload: ' + esc(up.from) + ' → ' + esc(up.to) + ' · ' + up.trades + ' trades · ' + up.tradingDays + ' din · net ' + inr(up.total) + (up.warnings && up.warnings.length ? '<br>⚠️ ' + up.warnings.map(esc).join('<br>⚠️ ') : '')) : 'Abhi koi upload nahi. Data 15 Dec tak ka (analysis wala).';
+    h += card('⬆️ Naya tradebook upload (CSV / Excel)',
+      '<div style="font-size:12px;color:' + DIM + ';line-height:1.5;margin-bottom:8px">' + upTxt + '</div>' +
+      '<input type="file" id="mt-file" accept=".csv,.xlsx,.txt" style="display:none">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="mt-up" style="flex:1 1 auto;padding:9px 12px;border-radius:8px;border:1px solid var(--accent);background:rgba(129,140,248,.18);color:var(--bright);font-size:12.5px;cursor:pointer">📂 File chuno aur upload karo</button>' +
+      (up ? '<button id="mt-reset" style="padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:' + DIM + ';font-size:12px;cursor:pointer">Upload hatao</button>' : '') + '</div>' +
+      '<div id="mt-upmsg" style="font-size:12px;margin-top:8px;line-height:1.5">' + upMsg + '</div>' +
+      '<div style="font-size:10.5px;color:' + DIM + ';margin-top:6px;line-height:1.5">Same din ka data naye upload se badal jata hai, purane din bache rehte hain. Sirf din-ba-din P&L, cumulative aur mahine ka hisaab update hota hai. Entry hour / hold time / DTE graphs aur pros-cons 15 Dec ke analysis ke hain. File server par save nahi hoti.</div>');
     var all = 0, peakV = -Infinity, peakD = '', best = D.daily[0], worst = D.daily[0], from10 = 0, c10 = 0;
     D.daily.forEach(function (x) {
       all += x[1]; if (x[0] >= '2026-10-10') { c10 += x[1]; if (c10 > peakV) { peakV = c10; peakD = x[0]; } }
@@ -167,15 +175,43 @@
     h += '<div style="font-size:10.5px;color:' + DIM + ';text-align:center;padding:6px 0 14px">Data: ' + esc(D.asOf) + ' tak. Gross P&L tradebook se, charges ka anuman. Not financial advice.</div>';
     host.innerHTML = '<style>.mt-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:mtd 1.1s ease-out forwards}@keyframes mtd{to{stroke-dashoffset:0}}#mt-root rect{transition:opacity .15s}#mt-root rect:hover{opacity:.7}</style>' + h;
     bindCharts(host);
+    bindUpload(host);
     host.querySelectorAll('[data-from]').forEach(function (b) { b.onclick = function () { from = b.getAttribute('data-from'); render(); }; });
     host.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { phase = b.getAttribute('data-ph'); render(); }; });
+  }
+
+  function tokHdr() { var t = ''; try { t = localStorage.getItem('vn_token') || ''; } catch (e) { } return t ? { 'X-App-Token': t } : {}; }
+  function setMsg(html) { upMsg = html; var m = $('mt-upmsg'); if (m) m.innerHTML = html; }
+  function bindUpload(host) {
+    var f = $('mt-file'), b = $('mt-up'), rs = $('mt-reset');
+    if (b && f) b.onclick = function () { f.click(); };
+    if (f) f.onchange = function () {
+      var file = f.files && f.files[0]; if (!file) return;
+      if (file.size > 5.5 * 1024 * 1024) { setMsg('<span style="color:' + R + '">File 5 MB se badi hai.</span>'); return; }
+      setMsg('<span style="color:' + DIM + '">Upload ho raha hai… ' + esc(file.name) + '</span>');
+      file.arrayBuffer().then(function (buf) {
+        var hd = tokHdr(); hd['Content-Type'] = 'application/octet-stream';
+        return fetch('/api/my-trade-upload', { method: 'POST', headers: hd, body: buf });
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.success) { setMsg('<span style="color:' + R + '">✖ ' + esc(j.msg || 'Upload fail') + '</span>'); return; }
+        upMsg = '<span style="color:' + G + '">✔ ' + j.summary.trades + ' trades padhe, ' + j.summary.tradingDays + ' din (' + esc(j.summary.from) + ' → ' + esc(j.summary.to) + '). Net ' + inr(j.summary.total) + '.</span>';
+        D = null; load(true);
+      }).catch(function (e) { setMsg('<span style="color:' + R + '">✖ Upload nahi hua (' + esc(e.message) + ')</span>'); });
+      f.value = '';
+    };
+    if (rs) rs.onclick = function () {
+      fetch('/api/my-trade-upload', { method: 'DELETE', headers: tokHdr() }).then(function (r) { return r.json(); }).then(function (j) {
+        upMsg = j.success ? '<span style="color:' + DIM + '">Upload hata diya, purana data wapas.</span>' : '<span style="color:' + R + '">✖ ' + esc(j.msg || 'fail') + '</span>';
+        D = null; load(true);
+      });
+    };
   }
 
   function load() {
     var host = $('mt-root'); if (!host) return;
     if (D) { render(); return; }
     if (busy) return; busy = true;
-    host.textContent = 'Load ho raha hai…';
+    if (!upMsg) host.textContent = 'Load ho raha hai…';
     var tok = ''; try { tok = localStorage.getItem('vn_token') || ''; } catch (e) { }
     fetch('/api/my-trade-review', { headers: tok ? { 'X-App-Token': tok } : {}, cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })

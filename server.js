@@ -14224,12 +14224,49 @@ app.get('/api/renko-study', studyGuard, async (req, res) => {
 });
 // /api/my-trade-review : the owner's own tradebook review for the "Mera Trade" tab. The data lives in the private server variable MY_TRADE_REVIEW_JSON
 // (this repo is public, so it is deliberately NOT committed). Only served when an APP_TOKEN is configured (the /api gate above then enforces it).
-app.get('/api/my-trade-review', (req, res) => {
+const myTradeLib = require('./src/utils/myTrade');
+async function _myTradeTable() {
+    await dbPool.query(`CREATE TABLE IF NOT EXISTS my_trade_upload (id INT PRIMARY KEY, days JSONB NOT NULL, summary JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+}
+app.get('/api/my-trade-review', async (req, res) => {
     if (!process.env.APP_TOKEN) return res.status(403).json({ success: false, msg: 'APP_TOKEN set nahi hai - private data band.' });
     const raw = process.env.MY_TRADE_REVIEW_JSON;
     if (!raw) return res.json({ success: false, msg: 'Data abhi load nahi hua.' });
-    try { res.set('Cache-Control', 'no-store'); return res.json({ success: true, data: JSON.parse(raw) }); }
-    catch (e) { return res.status(500).json({ success: false, msg: 'Data kharab hai.' }); }
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { return res.status(500).json({ success: false, msg: 'Data kharab hai.' }); }
+    try {   // uploaded tradebook days override same-date static days; hour/hold/DTE graphs and journeys stay as analysed
+        if (dbPool) {
+            await _myTradeTable();
+            const r = await dbPool.query('SELECT days, summary, updated_at FROM my_trade_upload WHERE id=1');
+            if (r.rows.length) {
+                data.daily = myTradeLib.mergeDaily(data.daily, r.rows[0].days);
+                data.months = myTradeLib.monthsFrom(data.daily);
+                data.asOf = data.daily[data.daily.length - 1][0];
+                data.upload = Object.assign({}, r.rows[0].summary, { at: r.rows[0].updated_at });
+            }
+        }
+    } catch (e) { console.warn('[MyTrade] upload merge failed:', e.message); }
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, data });
+});
+// Upload a tradebook CSV / Excel (.xlsx) from the Mera Trade tab. Computes daily net P&L (FIFO) and stores ONLY the per-day numbers in the DB.
+// The file itself is never stored or logged. Display only: touches no signal, journal or Nifty data.
+app.post('/api/my-trade-upload', express.raw({ type: () => true, limit: '6mb' }), async (req, res) => {
+    if (!process.env.APP_TOKEN) return res.status(403).json({ success: false, msg: 'APP_TOKEN set nahi hai - upload band.' });
+    if (!dbPool) return res.json({ success: false, msg: 'Database connected nahi hai.' });
+    try {
+        const out = myTradeLib.processUpload(req.body);
+        await _myTradeTable();
+        await dbPool.query(`INSERT INTO my_trade_upload (id, days, summary, updated_at) VALUES (1, $1::jsonb, $2::jsonb, NOW())
+            ON CONFLICT (id) DO UPDATE SET days = EXCLUDED.days, summary = EXCLUDED.summary, updated_at = NOW()`, [JSON.stringify(out.days), JSON.stringify(out.summary)]);
+        res.json({ success: true, summary: out.summary });
+    } catch (e) { res.json({ success: false, msg: e.message }); }
+});
+app.delete('/api/my-trade-upload', async (req, res) => {
+    if (!process.env.APP_TOKEN) return res.status(403).json({ success: false, msg: 'APP_TOKEN set nahi hai.' });
+    if (!dbPool) return res.json({ success: false, msg: 'Database connected nahi hai.' });
+    try { await _myTradeTable(); await dbPool.query('DELETE FROM my_trade_upload WHERE id=1'); res.json({ success: true }); }
+    catch (e) { res.json({ success: false, msg: e.message }); }
 });
 
 // /api/maxpain-journal-study?days=N&format=text : RESEARCH ONLY. Auto Journal paper trades grouped by direction vs Max Pain (toward / away) and distance. Read-only.
