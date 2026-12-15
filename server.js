@@ -14227,8 +14227,13 @@ app.get('/api/maxpain-journal-study', studyGuard, async (req, res) => {
     if (!dbPool) return res.json({ success: false, error: 'DB not connected' });
     try {
         const days = Math.max(1, Math.min(365, parseInt(req.query.days, 10) || 90));
+        // &expiry=1 -> only trades fired on Tuesdays (IST) = weekly expiry day; &date=YYYY-MM-DD -> only that IST day.
+        const onlyExp = String(req.query.expiry || '') === '1';
+        const one = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : null;
         const r = await dbPool.query(`SELECT direction, underlying, realized_pct, ctx FROM auto_journal_trades
-            WHERE source_table='telegram_live' AND instrument='NIFTY' AND state='CLOSED' AND ctx IS NOT NULL AND realized_pct IS NOT NULL AND fire_ts >= NOW() - ($1::int * INTERVAL '1 day') LIMIT 5000`, [days]);
+            WHERE source_table='telegram_live' AND instrument='NIFTY' AND state='CLOSED' AND ctx IS NOT NULL AND realized_pct IS NOT NULL AND fire_ts >= NOW() - ($1::int * INTERVAL '1 day')
+            AND ($2::boolean IS NOT TRUE OR EXTRACT(DOW FROM (fire_ts AT TIME ZONE 'Asia/Kolkata')) = 2)
+            AND ($3::date IS NULL OR (fire_ts AT TIME ZONE 'Asia/Kolkata')::date = $3::date) LIMIT 5000`, [days, onlyExp, one]);
         const st = require('./src/utils/maxPainStudy').summarize(r.rows);
         if (String(req.query.format || '') === 'text') return res.type('text/plain').send(require('./src/utils/maxPainStudy').formatText(st, days));
         res.json({ success: true, days, ...st });
