@@ -14223,13 +14223,7 @@ app.get('/api/renko-study', studyGuard, async (req, res) => {
     } catch (e) { res.status(500).json({ success: false, error: e.message }); }
 });
 // /api/maxpain-journal-study?days=N&format=text : RESEARCH ONLY. Auto Journal paper trades grouped by direction vs Max Pain (toward / away) and distance. Read-only.
-app.get('/api/maxpain-journal-study', (req, res, next) => {
-    // Pass-key protected: link works only with ?key=<MAXPAIN_STUDY_KEY>. No key configured = closed.
-    const want = String(process.env.MAXPAIN_STUDY_KEY || ''), got = String(req.query.key || '');
-    const a = Buffer.from(want), b = Buffer.from(got);
-    if (!want || a.length !== b.length || !require('crypto').timingSafeEqual(a, b)) return res.status(403).type('text/plain').send('Key galat ya missing.');
-    next();
-}, studyGuard, async (req, res) => {
+app.get('/api/maxpain-journal-study', studyGuard, async (req, res) => {
     if (!dbPool) return res.json({ success: false, error: 'DB not connected' });
     try {
         const days = Math.max(1, Math.min(365, parseInt(req.query.days, 10) || 90));
