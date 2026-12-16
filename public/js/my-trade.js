@@ -18,8 +18,36 @@
     svg = svg.replace('</svg>', '<line class="mt-x" x1="0" x2="0" y1="0" y2="' + g.h + '" stroke="#ffbb00" stroke-width="1" stroke-dasharray="2 2" style="display:none;pointer-events:none"/></svg>');
     return svg + '<div class="mt-ro" style="font-size:12px;color:' + DIM + ';min-height:18px;margin-top:4px">👆 Chart par touch / hover karke exact value dekho</div>';
   }
-  function bindCharts(host) {
+  // Maximise: full-screen overlay with a copy of the chart (same hover readout). Display only.
+  function openMax(svg) {
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg,#0b0f14);padding:12px;overflow:auto;display:flex;flex-direction:column';
+    var tt = svg.closest('[data-mtc]'); var title = tt ? tt.getAttribute('data-mtc') : 'Chart';
+    ov.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:var(--bright);font-size:14px">' + esc(title) + '</b>' +
+      '<button class="mt-close" style="padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--bright);font-size:13px;cursor:pointer">✕ Band karo</button></div>' +
+      '<div style="flex:1;display:flex;flex-direction:column;justify-content:center"></div>' +
+      '<div style="font-size:11px;color:' + DIM + ';margin-top:6px">💡 Phone ko landscape mein ghumao for bada view.</div>';
+    var box = ov.children[1], c = svg.cloneNode(true);
+    c.setAttribute('width', '100%'); c.style.maxHeight = 'calc(100vh - 130px)';
+    box.appendChild(c);
+    var ro = document.createElement('div'); ro.className = 'mt-ro'; ro.style.cssText = 'font-size:13px;color:' + DIM + ';min-height:20px;margin-top:6px';
+    ro.textContent = '👆 Chart par touch / hover karke exact value dekho'; box.appendChild(ro);
+    var prevOv = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    function close() { ov.remove(); document.body.style.overflow = prevOv; document.removeEventListener('keydown', esck); }
+    function esck(e) { if (e.key === 'Escape') close(); }
+    ov.querySelector('.mt-close').addEventListener('click', close);
+    document.addEventListener('keydown', esck);
+    document.body.appendChild(ov);
+    bindCharts(box, true);
+  }
+  function bindCharts(host, inMax) {
     host.querySelectorAll('svg[data-k]').forEach(function (svg) {
+      if (!inMax) {
+        var mb = document.createElement('button'); mb.type = 'button'; mb.textContent = '⤢ Bada karo';
+        mb.style.cssText = 'padding:3px 8px;border-radius:7px;border:1px solid var(--border);background:transparent;color:' + DIM + ';font-size:11px;cursor:pointer';
+        mb.addEventListener('click', function () { openMax(svg); });
+        var wr = document.createElement('div'); wr.style.cssText = 'text-align:right;margin:0 0 4px'; wr.appendChild(mb); svg.parentNode.insertBefore(wr, svg);
+      }
       var g = JSON.parse(svg.getAttribute('data-g')), pts = JSON.parse(svg.getAttribute('data-p'));
       var ro = svg.nextElementSibling, xl = svg.querySelector('.mt-x');
       function at(ev) {
@@ -127,7 +155,7 @@
   }
 
   function card(title, body, sub) {
-    return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;margin:0 0 12px;">' +
+    return '<div data-mtc="' + esc(String(title).replace(/<[^>]*>/g, '')) + '" style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;margin:0 0 12px;">' +
       '<div style="font-weight:700;color:var(--bright);font-size:13px;letter-spacing:.4px;margin-bottom:' + (sub ? 2 : 8) + 'px">' + title + '</div>' +
       (sub ? '<div style="font-size:11px;color:' + DIM + ';margin-bottom:8px">' + sub + '</div>' : '') + body + '</div>';
   }
