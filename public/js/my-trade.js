@@ -3,7 +3,7 @@
    Display only: touches no signal, gate, journal or Nifty data. */
 (function () {
   'use strict';
-  var D = null, from = '2026-10-10', phase = 'profit', busy = false, upMsg = '', rFrom = '', rTo = '';
+  var D = null, hb = 'all', from = '2026-10-10', phase = 'profit', busy = false, upMsg = '', rFrom = '', rTo = '';
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function inr(n) { var a = Math.abs(Math.round(n)); return (n < 0 ? '−' : n > 0 ? '+' : '') + '₹' + a.toLocaleString('en-IN'); }
@@ -98,6 +98,34 @@
     return dyn(s + '</svg>', 'cat', rows.map(function (r) { return [r[0], r[1], r[2]]; }), { k: 'cat', w: w, h: h, pl: pl, iw: iw });
   }
 
+
+  // Multi-broker history: daily P&L of earlier brokers (private data from ledgers / tradebooks) + live Stoxkart days.
+  function historyCard() {
+    var Hh = D.history; if (!Hh || !Hh.brokers) return '';
+    var sets = Hh.brokers.map(function (b) { return { name: b.name, days: b.days }; });
+    sets.push({ name: 'Stoxkart', days: D.daily });
+    var names = ['all'].concat(sets.map(function (s) { return s.name; }));
+    var pick = hb === 'all' ? sets : sets.filter(function (s) { return s.name === hb; });
+    var m = {}; pick.forEach(function (s) { s.days.forEach(function (x) { m[x[0]] = (m[x[0]] || 0) + x[1]; }); });
+    var days = Object.keys(m).sort().map(function (d) { return [d, m[d]]; });
+    if (!days.length) return '';
+    var cum = 0, cv = days.map(function (x) { cum += x[1]; return cum; });
+    var lb = days.map(function (x) { return x[0].slice(8) + '/' + x[0].slice(5, 7) + '/' + x[0].slice(2, 4); });
+    var tot = cum, win = days.filter(function (x) { return x[1] > 0; }).length;
+    var mo = {}; days.forEach(function (x) { var k = x[0].slice(0, 7), o = mo[k] || (mo[k] = [0, 0, 0]); o[0] += x[1]; o[1]++; if (x[1] > 0) o[2]++; });
+    var rows = Object.keys(mo).sort().map(function (k) { var o = mo[k]; return [k.slice(5) + '/' + k.slice(2, 4), Math.round(o[0] / 100) / 10, Math.round(100 * o[2] / o[1])]; });
+    var segHtml = '<table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="color:' + DIM + '"><td>Broker</td><td style="text-align:right">Net</td><td style="text-align:right">Din</td></tr>' +
+      sets.map(function (s) { var t = s.days.reduce(function (a, x) { return a + x[1]; }, 0); return '<tr style="border-top:1px solid rgba(255,255,255,.06)"><td style="padding:4px 0">' + esc(s.name) + '</td><td style="text-align:right;color:' + (t >= 0 ? G : R) + '">' + inr(t) + '</td><td style="text-align:right;color:' + DIM + '">' + s.days.length + '</td></tr>'; }).join('') + '</table>';
+    var b = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">' + names.map(function (n) {
+      var on = n === hb; return '<button data-hb="' + esc(n) + '" style="padding:6px 9px;border-radius:8px;border:1px solid ' + (on ? 'var(--accent)' : 'var(--border)') + ';background:' + (on ? 'rgba(129,140,248,.18)' : 'transparent') + ';color:' + (on ? 'var(--bright)' : DIM) + ';font-size:11.5px;cursor:pointer">' + (n === 'all' ? 'Sab' : esc(n)) + '</button>'; }).join('') + '</div>';
+    b += '<div style="font-size:12px;margin:0 0 6px">' + days[0][0] + ' → ' + days[days.length - 1][0] + ' · <b style="color:' + (tot >= 0 ? G : R) + '">' + inr(tot) + '</b> · ' + days.length + ' din</div>';
+    b += lineChart(cv, lb, 360, 190, days.map(function (x) { return Math.round(x[1]); }));
+    b += '<div style="font-size:12px;font-weight:700;margin:12px 0 4px;color:var(--bright)">Mahine-wise net</div>' + catBars(rows, Math.max(360, rows.length * 34), 190);
+    b += '<div style="font-size:12px;font-weight:700;margin:12px 0 4px;color:var(--bright)">Broker-wise</div>' + segHtml;
+    b += '<div style="font-size:11px;color:' + DIM + ';line-height:1.5;margin-top:8px">' + esc(Hh.note || '') + '</div>';
+    return card('📚 Poori history — Aug 2024 se aaj tak', b);
+  }
+
   function card(title, body, sub) {
     return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;margin:0 0 12px;">' +
       '<div style="font-weight:700;color:var(--bright);font-size:13px;letter-spacing:.4px;margin-bottom:' + (sub ? 2 : 8) + 'px">' + title + '</div>' +
@@ -171,6 +199,7 @@
       rows = rows + '';
       h += card('🧾 Ab tak kul kitna gaya (sab brokers)', '<table style="width:100%;border-collapse:collapse;font-size:12px">' + rows + '</table><div style="font-size:11px;color:' + DIM + ';line-height:1.5;margin-top:8px">' + esc(L.note || '') + '</div>' + ins);
     }
+    h += historyCard();
     var up = D.upload, upTxt = up ? ('Last upload: ' + esc(up.from) + ' → ' + esc(up.to) + ' · ' + up.trades + ' trades · ' + up.tradingDays + ' din · net ' + inr(up.total) + (up.warnings && up.warnings.length ? '<br>⚠️ ' + up.warnings.map(esc).join('<br>⚠️ ') : '')) : 'Abhi koi upload nahi. Data 15 Dec tak ka (analysis wala).';
     h += card('⬆️ Naya tradebook upload (CSV / Excel)',
       '<div style="font-size:12px;color:' + DIM + ';line-height:1.5;margin-bottom:8px">' + upTxt + '</div>' +
@@ -235,6 +264,7 @@
     if (rf) rf.onchange = function () { if (rf.value) { rFrom = rf.value; if (rFrom > rTo) rTo = rFrom; render(); } };
     if (rt) rt.onchange = function () { if (rt.value) { rTo = rt.value; if (rTo < rFrom) rFrom = rTo; render(); } };
     host.querySelectorAll('[data-pre]').forEach(function (b) { b.onclick = function () { presetRange(+b.getAttribute('data-pre')); render(); }; });
+    host.querySelectorAll('[data-hb]').forEach(function (b) { b.onclick = function () { hb = b.getAttribute('data-hb'); render(); }; });
     host.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { phase = b.getAttribute('data-ph'); render(); }; });
   }
 

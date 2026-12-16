@@ -14244,6 +14244,9 @@ app.get('/api/my-trade-review', async (req, res) => {
     try {   // optional private lifetime summary (all brokers) from broker statements
         if (process.env.MY_TRADE_LIFETIME_JSON) data.lifetime = JSON.parse(process.env.MY_TRADE_LIFETIME_JSON);
     } catch (e) { console.warn('[MyTrade] lifetime ignored:', e.message); }
+    try {   // optional private multi-broker history (daily P&L from broker ledgers / tradebooks)
+        if (process.env.MY_TRADE_HISTORY_JSON) data.history = JSON.parse(process.env.MY_TRADE_HISTORY_JSON);
+    } catch (e) { console.warn('[MyTrade] history ignored:', e.message); }
     try {   // uploaded tradebook days override same-date static days; hour/hold/DTE graphs and journeys stay as analysed
         if (dbPool) {
             await _myTradeTable();
