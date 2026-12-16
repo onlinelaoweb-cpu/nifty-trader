@@ -163,7 +163,13 @@
         rows += '<tr><td style="padding:5px 6px"><b>' + esc(b.name) + '</b><div style="font-size:10px;color:' + DIM + '">' + esc(b.period) + ' · ' + esc(b.how) + '</div></td><td style="padding:5px 6px;text-align:right;color:' + R + ';white-space:nowrap">-' + inr(Math.abs(b.loss)).replace('-', '') + '</td></tr>';
       });
       rows += '<tr style="border-top:1px solid var(--border)"><td style="padding:6px"><b>Total</b></td><td style="padding:6px;text-align:right;color:' + R + ';font-weight:700">-' + inr(Math.abs(lt)).replace('-', '') + '</td></tr>';
-      h += card('🧾 Ab tak kul kitna gaya (sab brokers)', '<table style="width:100%;border-collapse:collapse;font-size:12px">' + rows + '</table><div style="font-size:11px;color:' + DIM + ';line-height:1.5;margin-top:8px">' + esc(L.note || '') + '</div>');
+      var ins = '';
+      (L.insights || []).forEach(function (s) {
+        ins += '<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:' + (s.c === 'g' ? G : s.c === 'r' ? R : 'inherit') + '">' + esc(s.t) + '</div>' +
+          s.items.map(function (x) { return '<div style="font-size:12px;color:' + DIM + ';line-height:1.5;padding-left:10px">• ' + esc(x) + '</div>'; }).join('') + '</div>';
+      });
+      rows = rows + '';
+      h += card('🧾 Ab tak kul kitna gaya (sab brokers)', '<table style="width:100%;border-collapse:collapse;font-size:12px">' + rows + '</table><div style="font-size:11px;color:' + DIM + ';line-height:1.5;margin-top:8px">' + esc(L.note || '') + '</div>' + ins);
     }
     var up = D.upload, upTxt = up ? ('Last upload: ' + esc(up.from) + ' → ' + esc(up.to) + ' · ' + up.trades + ' trades · ' + up.tradingDays + ' din · net ' + inr(up.total) + (up.warnings && up.warnings.length ? '<br>⚠️ ' + up.warnings.map(esc).join('<br>⚠️ ') : '')) : 'Abhi koi upload nahi. Data 15 Dec tak ka (analysis wala).';
     h += card('⬆️ Naya tradebook upload (CSV / Excel)',
