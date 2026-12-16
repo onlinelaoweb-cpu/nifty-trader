@@ -35,6 +35,8 @@ t('stamp formats', () => {
     assert.strictEqual(m.parseStamp('15-Dec-2026 10:05'), '2026-12-15 10:05:00');
     assert.strictEqual(m.parseStamp('2026-12-15T10:05:01'), '2026-12-15 10:05:01');
     assert.strictEqual(m.parseStamp('15/12/2026'), '2026-12-15 00:00:00');
+    assert.strictEqual(m.parseStamp('2026-12-16  09:23:52'), '2026-12-16 09:23:52');   // Stoxkart Excel: two spaces
+    assert.strictEqual(m.parseStamp('16-12-2026   09:23'), '2026-12-16 09:23:00');
 });
 t('extra: lots, episodes, trades/day, merge', () => {
     const r = m.processUpload(Buffer.from(csv));
