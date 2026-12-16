@@ -14241,6 +14241,9 @@ app.get('/api/my-trade-review', async (req, res) => {
             data.extra = { lots: ex.lots.map(l => [fd(l[0])].concat(l.slice(1))), eps: ex.eps.map(e => [fd(e[0]), e[1]]), ntr: ex.ntr.map(x => [fd(x[0]), x[1]]) };
         }
     } catch (e) { console.warn('[MyTrade] extra seed ignored:', e.message); }
+    try {   // optional private lifetime summary (all brokers) from broker statements
+        if (process.env.MY_TRADE_LIFETIME_JSON) data.lifetime = JSON.parse(process.env.MY_TRADE_LIFETIME_JSON);
+    } catch (e) { console.warn('[MyTrade] lifetime ignored:', e.message); }
     try {   // uploaded tradebook days override same-date static days; hour/hold/DTE graphs and journeys stay as analysed
         if (dbPool) {
             await _myTradeTable();
