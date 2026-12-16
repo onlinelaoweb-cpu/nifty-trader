@@ -14235,6 +14235,12 @@ app.get('/api/my-trade-review', async (req, res) => {
     if (!raw) return res.json({ success: false, msg: 'Data abhi load nahi hua.' });
     let data;
     try { data = JSON.parse(raw); } catch (e) { return res.status(500).json({ success: false, msg: 'Data kharab hai.' }); }
+    try {   // optional private seed for the range analysis (lots/episodes/trades-per-day; dates as YY-MM-DD) from an earlier full tradebook
+        if (process.env.MY_TRADE_EXTRA_JSON) {
+            const ex = JSON.parse(process.env.MY_TRADE_EXTRA_JSON), fd = d => (d.length === 8 ? '20' + d : d);
+            data.extra = { lots: ex.lots.map(l => [fd(l[0])].concat(l.slice(1))), eps: ex.eps.map(e => [fd(e[0]), e[1]]), ntr: ex.ntr.map(x => [fd(x[0]), x[1]]) };
+        }
+    } catch (e) { console.warn('[MyTrade] extra seed ignored:', e.message); }
     try {   // uploaded tradebook days override same-date static days; hour/hold/DTE graphs and journeys stay as analysed
         if (dbPool) {
             await _myTradeTable();
@@ -14244,7 +14250,9 @@ app.get('/api/my-trade-review', async (req, res) => {
                 data.months = myTradeLib.monthsFrom(data.daily);
                 data.asOf = data.daily[data.daily.length - 1][0];
                 data.upload = Object.assign({}, r.rows[0].summary, { at: r.rows[0].updated_at });
-                if (r.rows[0].extra) data.extra = r.rows[0].extra;   // lots / episodes / trades-per-day for the range analysis
+                if (r.rows[0].extra) data.extra = data.extra   // uploads override the seed on the dates they contain
+                    ? myTradeLib.mergeStore({ days: [], extra: data.extra }, { days: r.rows[0].days, extra: r.rows[0].extra }).extra
+                    : r.rows[0].extra;
             }
         }
     } catch (e) { console.warn('[MyTrade] upload merge failed:', e.message); }
