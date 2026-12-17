@@ -2525,7 +2525,11 @@ function combineSignals(indicators, opts) {
                     const before = confidence;
                     confidence = Math.min(confidence, 55);
                     _rangePocketCapped = true;
-                    if (confidence < before) reasons.push(`⚠️ Confidence capped at 55% — price inside Dynamic H1(${dl.h1})–L1(${dl.l1}) range pocket, false-breakout risk higher`);
+                    if (confidence < before) {
+                        reasons.push(`⚠️ Confidence capped at 55% — price inside Dynamic H1(${dl.h1})–L1(${dl.l1}) range pocket, false-breakout risk higher`);
+                        // 17 Dec — measurement only (no behaviour change): log how often this cap bites, at most once per 2 min.
+                        try { const _t = Date.now(); if (!global._rpCapLogAt || _t - global._rpCapLogAt > 120000) { global._rpCapLogAt = _t; console.log(`[RangePocketCap] ${signal} confidence ${before}->${confidence} | price inside H1 ${dl.h1} / L1 ${dl.l1} | nifty ${marketState.nifty}`); } } catch (_) { /* log only */ }
+                    }
                 }
             }
         }
