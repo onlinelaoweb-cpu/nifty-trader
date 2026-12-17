@@ -78,6 +78,16 @@ function buildVIX(vix, change, prevClose) {
 // trading day for prevClose. Replaced with a direct date comparison, which
 // can't misfire on coincidental price proximity and still handles weekends/
 // holidays correctly (any gap size still means latest.date < todayStr).
+// 17 Dec — cross-check reference: the broker's (Fyers) own previous close, set by computePremarketGap() in server.js.
+// The daily-history DB row can be stale (a missing EOD row => an older day's close, which showed -1.5% on a -0.1% day).
+let _prevCloseRef = 0;
+function setPrevCloseReference(v) { const n = Number(v); if (n > 0) _prevCloseRef = n; }
+function pickPrevClose(dbClose, ref, tolPct = 0.15) {
+    const d = Number(dbClose), r = Number(ref);
+    if (!(d > 0)) return r > 0 ? r : null;                       // DB gave nothing -> broker value if any
+    if (r > 0 && Math.abs(d - r) / r * 100 > tolPct) return r;   // DB row disagrees with the broker -> trust the broker
+    return d;
+}
 async function getRealPrevClose(currentPrice) {
     try {
         const rows = await getHistoricalCandles(2);
@@ -88,12 +98,14 @@ async function getRealPrevClose(currentPrice) {
         if (latest.date === todayStr) {
             // Today's own EOD row already exists in the table (e.g. querying
             // after today's close was written) — yesterday is the day before that.
-            return latest.prev_close;
+            return pickPrevClose(latest.prev_close, _prevCloseRef);
         }
         // latest.date is some earlier date (1 day back normally, up to 3 after
         // a weekend) — either way it's the most recent trading day strictly
         // before today, so its close IS the correct "yesterday's close".
-        return latest.close;
+        const _pc = pickPrevClose(latest.close, _prevCloseRef);
+        if (_pc !== Number(latest.close)) console.warn(`[MarketData] daily-history close ${latest.close} (${latest.date}) disagrees with broker prevClose ${_prevCloseRef} — using broker value`);
+        return _pc;
     } catch (e) {
         console.warn('[MarketData] getRealPrevClose failed:', e.message);
         return null;
@@ -154,4 +166,4 @@ async function fetchMarketData() {
     return { niftyData, pcrData: null, vixData };
 }
 
-module.exports = { fetchMarketData };
+module.exports = { fetchMarketData, setPrevCloseReference, pickPrevClose };

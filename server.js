@@ -46,7 +46,7 @@ const { processIndicators,
         loadCandlesFromYahoo, getCandleSource,
         calcMomentumBreakdown,
         computePOC, computeDelta }                    = require('./src/api/indicators');
-const { fetchMarketData }           = require('./src/api/marketData');
+const { fetchMarketData, setPrevCloseReference } = require('./src/api/marketData');
 const sahiApi                       = require('./src/api/sahi');   // 3 Nov — read-only Sahi market data, shadow compare only, OFF unless SAHI_ENABLED=1
 const trendShadow                  = require('./src/utils/trendShadow');   // 15 Nov — shadow log only, no trades
 const sahiFallback                  = require('./src/api/sahiFallback');   // 13 Nov — last-resort Nifty spot only, OFF unless SAHI_FALLBACK=1
@@ -9509,6 +9509,7 @@ async function computePremarketGap() {
         if (!q || !q.open || !q.close) {
             return; // today's open not printed yet (pre-9:15) or token issue — stay "awaiting data"
         }
+        try { setPrevCloseReference(q.close); } catch (_) { /* display reference only */ }   // 17 Dec — broker prev close cross-checks the daily-history prevClose
         // 27 Nov — before the 09:15 open prints, Fyers' open equals the previous close, so the card showed 'Flat open: 0pt' at 09:07.
         // Keep prevClose (the Market Brief uses it) but do not call it a gap until the open has printed.
         const _pm = getIST().getHours() * 60 + getIST().getMinutes();
