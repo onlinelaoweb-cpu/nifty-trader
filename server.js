@@ -247,7 +247,9 @@ try {
     }));
 } catch (e) { console.warn('[Compression] package not installed — serving uncompressed:', e.message); }
 app.use(express.json());
-app.use(express.static('public', { etag: false, maxAge: 0, index: false }));
+// 18 Dec — validators back on: files are still revalidated on EVERY request (maxAge 0, so nothing can go stale), but an unchanged
+// JS/icon now answers 304 (a few hundred bytes) instead of being re-sent in full. HTML has its own no-store route below.
+app.use(express.static('public', { etag: true, lastModified: true, maxAge: 0, index: false }));
 
 // 13 Sep — app-wide API auth. Protects every /api/ route in one place
 // (rather than editing 40+ individual routes, which risks missing one) —
@@ -16509,7 +16511,10 @@ app.get('/', (req, res) => {
     // injected, matching requireToken's own fail-open behavior below) —
     // nothing changes until the user actually sets the env var in Railway.
     try {
-        let html = fs.readFileSync(__dirname + '/public/index.html', 'utf8');
+        // 18 Dec — the 600 KB page was re-read from disk on every request; keep it in memory and re-read only when the file changes.
+        const _ixPath = __dirname + '/public/index.html', _ixM = fs.statSync(_ixPath).mtimeMs;
+        if (!global._ixCache || global._ixCache.m !== _ixM) global._ixCache = { m: _ixM, html: fs.readFileSync(_ixPath, 'utf8') };
+        let html = global._ixCache.html;
         // 10 Oct — the token is NO LONGER written into the public page. The login overlay in index.html
         // (password = APP_TOKEN, saved as vn_token) is the real gate now; embedding the token made it cosmetic
         // because anyone could read it via View Source. Set INJECT_APP_TOKEN=on in Railway to restore the old
