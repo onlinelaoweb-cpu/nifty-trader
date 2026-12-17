@@ -6064,7 +6064,11 @@ function updateInsightsUI(s) {
     if (noTradeWrap && noTradeReasons) {
       if (s.noTrade && s.noTrade.active && s.noTrade.reasons?.length) {
         noTradeWrap.style.display = 'block';
-        noTradeReasons.innerHTML = s.noTrade.reasons.map(r => `<div>• ${r}</div>`).join('');
+        // 17 Dec — reasons marked ✅ are supportive readings, not blockers: show them apart so the list does not read as "why no trade" for good news.
+        const _rs = s.noTrade.reasons, _ok = _rs.filter(r => String(r).includes('✅')), _bad = _rs.filter(r => !String(r).includes('✅'));
+        noTradeReasons.innerHTML = _bad.length
+          ? _bad.map(r => `<div>• ${r}</div>`).join('') + (_ok.length ? `<div style="color:var(--dim);font-size:11px;margin-top:4px;">Achhi baatein (par entry ke liye kaafi nahi): ${_ok.map(r => String(r).replace(/\s*✅/g, '')).join(' · ')}</div>` : '')
+          : _rs.map(r => `<div>• ${r}</div>`).join('');
       } else {
         noTradeWrap.style.display = 'none';
       }
@@ -9127,6 +9131,7 @@ const _ofLateNote = () => _OF_DEXT.late.map(r => r[0] + ' DEXT ' + r[1] + ' vs a
 const _OF_MV = 10, _OF_DS = 30000, _OF_BMV = 3, _OF_BDS = 10000;   // trend: >=10 pts & >=30K delta; per bar: >=3 pts & >=10K delta
 // 12 Dec — ORDER BOOK line (display only). Shown while a fresh book keeps arriving; hides itself after 45 s of silence (local timer, no server calls).
 let _obAt = 0;
+function _obEarly() { try { const p = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour12: false }).split(':'); return (+p[0]) * 60 + (+p[1]) < 10 * 60 + 15; } catch (_) { return true; } }
 function _obHide() { const bk = document.getElementById('of-book'); if (bk) bk.style.display = 'none'; _obAt = 0; }
 function _obRender(b, source) {
   const bk = document.getElementById('of-book');
@@ -9134,7 +9139,7 @@ function _obRender(b, source) {
   const lean = b.bidPct >= 58 ? ['Bid side bhaari — neeche khareedne wale zyada khade hain', 'var(--green)'] : (b.bidPct <= 42 ? ['Ask side bhaari — upar bechne wale zyada khade hain', 'var(--red)'] : ['Dono side lagbhag barabar', 'var(--text)']);
   const thin = b.spread != null && b.spread > 3;   // 14 Dec: wide futures spread = thin book (seen at the open)
   bk.innerHTML = '📚 ORDER BOOK (best-5, FUT' + (source === 'fyers' ? ', Fyers' : (source === 'sahi' ? ', Sahi' : '')) + ') · <b style="color:var(--green)">Bid ' + b.bidPct + '%</b> · <b style="color:var(--red)">Ask ' + b.askPct + '%</b>' + (b.spread != null ? ' · spread ' + b.spread : '') +
-    '<br><span style="color:' + (thin ? 'var(--amber)' : lean[1]) + '">' + (thin ? 'Spread chaudi — book patla hai, bharosa kam (open par aisa hota hai)' : lean[0]) + '</span> <span style="font-size:10px;">(~30s avg; khade orders kabhi bhi hat sakte hain — sirf context, signal nahi)</span>';
+    '<br><span style="color:' + (thin ? 'var(--amber)' : lean[1]) + '">' + (thin ? ('Spread chaudi — book patla hai, bharosa kam' + (_obEarly() ? ' (open par aisa hota hai)' : ' (abhi bhi patla — fill mein slippage zyada ho sakta hai)')) : lean[0]) + '</span> <span style="font-size:10px;">(~30s avg; khade orders kabhi bhi hat sakte hain — sirf context, signal nahi)</span>';
   bk.style.display = ''; _obAt = Date.now();
 }
 setInterval(() => { try { if (_obAt && Date.now() - _obAt > 45000) _obHide(); } catch (e) { /* display only */ } }, 10000);
