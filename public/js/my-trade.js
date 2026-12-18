@@ -151,6 +151,7 @@
     b += '<div style="font-size:12px;font-weight:700;margin:12px 0 4px;color:var(--bright)">Mahine-wise net</div>' + catBars(rows, Math.max(360, rows.length * 34), 190);
     b += '<div style="font-size:12px;font-weight:700;margin:12px 0 4px;color:var(--bright)">Broker-wise</div>' + segHtml;
     b += '<div style="font-size:11px;color:' + DIM + ';line-height:1.5;margin-top:8px">' + esc(Hh.note || '') + '</div>';
+    if (hb === 'all') b += '<div style="font-size:11px;color:' + DIM + ';line-height:1.5;margin-top:6px">Upar "Ab tak kul kitna gaya" (deposit − withdraw / realised) aur is chart/table (din-wise bill, FIFO) ka total alag tareeke se bante hain, isliye broker-wise kuch hazaar ka farak dikhta hai; kul total lagbhag barabar rehta hai.</div>';
     return card('📚 Poori history — Aug 2024 se aaj tak', b);
   }
 

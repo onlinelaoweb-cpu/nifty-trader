@@ -2133,6 +2133,13 @@ function updateInsightsUI(s) {
       if (mhLabelEl) mhLabelEl.textContent = mh.label;
     }
 
+    // 19 Dec — band market: these chips come from an empty/last session, so dim them and say so (display only, values unchanged).
+    try {
+      const _stEl = document.getElementById('status-txt'), _closed = !!_stEl && _stEl.textContent !== 'LIVE';
+      ['ins-mh-score', 'ins-trend-pct'].forEach(id => { const chip = document.getElementById(id)?.closest('.ix-chip'); if (chip) { chip.style.opacity = _closed ? '.55' : ''; chip.title = _closed ? 'Market band — aakhri/adhoori reading, abhi maayne nahi rakhti' : ''; } });
+      const _l = document.getElementById('ins-mh-label'); if (_l && _closed && !/ · band market$/.test(_l.textContent)) _l.textContent += ' · band market';
+    } catch (e) { /* display only */ }
+
     // No Trade digest
     const noTradeWrap = document.getElementById('ins-notrade-wrap');
     const noTradeReasons = document.getElementById('ins-notrade-reasons');

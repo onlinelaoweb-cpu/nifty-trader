@@ -136,8 +136,9 @@
     var lot = n(s.lotSize) || 65;
     var live = $('tp-live');
     if (live && n(s.nifty) !== null && live.textContent.indexOf('✅') < 0) {
-      var e = atmEstimate(s.nifty, s.vix, s.daysToExpiry);
-      live.textContent = 'Nifty ' + Math.round(s.nifty) + (n(s.vix) !== null ? ' · VIX ' + Number(s.vix).toFixed(1) : '') + (n(s.daysToExpiry) !== null ? ' · ' + Number(s.daysToExpiry).toFixed(1) + 'd DTE' : '') + ' · 1 lot = ' + lot + (e ? ' · ATM ' + e.strike + ' ≈ ₹' + e.premium + ' (theta ≈ ₹' + e.thetaPerDay + '/din)' : '');
+      var px = n(s.nifty) > 0;   // 19 Dec: band market / before the first tick the price is 0 -> was shown as "Nifty 0"
+      var e = px ? atmEstimate(s.nifty, s.vix, s.daysToExpiry) : null;
+      live.textContent = (px ? 'Nifty ' + Math.round(s.nifty) : 'Nifty (band — live price nahi)') + (n(s.vix) !== null ? ' · VIX ' + Number(s.vix).toFixed(1) : '') + (n(s.daysToExpiry) !== null ? ' · ' + Number(s.daysToExpiry).toFixed(1) + 'd DTE' : '') + ' · 1 lot = ' + lot + (e ? ' · ATM ' + e.strike + ' ≈ ₹' + e.premium + ' (theta ≈ ₹' + e.thetaPerDay + '/din)' : '');
     }
     var r = compute({ capital: $('tp-cap').value, riskPct: $('tp-risk').value, premium: $('tp-prem').value, lotSize: lot, vix: s.vix, dte: s.daysToExpiry, nowMs: Date.now(), lots: $('tp-lots').value === '' ? null : $('tp-lots').value });
     var out = $('tp-out'); if (!out) return;
