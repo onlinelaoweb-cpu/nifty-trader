@@ -122,7 +122,12 @@ function todaySessionCandles(candles) {
 
 const _yahooCache = {};   // { '15m': { ts, candles }, '1h': { ts, candles } }
 const YAHOO_CACHE_TTL_MS = 5 * 60 * 1000;
-const YAHOO_STALE_TTL_MS = 30 * 60 * 1000; // use stale cache up to 30min if all URLs fail
+const YAHOO_STALE_TTL_MS = 45 * 60 * 1000; // use stale cache up to 45min if all URLs fail (was 30; 15m/1h show '--' otherwise)
+// 18 Dec — after ALL URLs fail for a timeframe (Yahoo 429 storm: ~435 errors in one morning), stop hitting Yahoo for that timeframe
+// for an exponentially growing pause (1,2,4,8 then max 10 min) instead of firing 4 requests x 3 timeframes every refresh, which
+// keeps the rate-limit alive. The stale cache keeps serving meanwhile; a success resets the pause.
+const _yahooFail = {};   // { '15m': { n, until } }
+const YAHOO_BACKOFF_MAX_MS = 10 * 60 * 1000;
 
 // Rotate User-Agent to avoid Railway IP fingerprinting by Yahoo
 const UA_POOL = [
@@ -149,6 +154,11 @@ async function fetchCandlesFromYahoo(intervalKey) {
     const cached = _yahooCache[intervalKey];
     if (cached && (Date.now() - cached.ts) < YAHOO_CACHE_TTL_MS) {
         return cached.candles;
+    }
+
+    const _f = _yahooFail[intervalKey];
+    if (_f && Date.now() < _f.until) {
+        return (cached && (Date.now() - cached.ts) < YAHOO_STALE_TTL_MS) ? cached.candles : [];
     }
 
     // ── FIX: 5m/15m used to be range='1d' (TODAY ONLY) ──────────────────────
@@ -215,6 +225,7 @@ async function fetchCandlesFromYahoo(intervalKey) {
                 const trimmed = candles.length > 80 ? candles.slice(-80) : candles;
                 console.log(`[MTF] Yahoo direct ${intervalKey}: ${candles.length} bars → cached ${trimmed.length} ✅`);
                 _yahooCache[intervalKey] = { ts: Date.now(), candles: trimmed };
+                delete _yahooFail[intervalKey];
                 return trimmed;
             }
         } catch (err) {
@@ -227,6 +238,9 @@ async function fetchCandlesFromYahoo(intervalKey) {
             if (is429) await new Promise(r => setTimeout(r, 600));
         }
     }
+
+    { const n = (_yahooFail[intervalKey]?.n || 0) + 1;
+      _yahooFail[intervalKey] = { n, until: Date.now() + Math.min(60000 * Math.pow(2, n - 1), YAHOO_BACKOFF_MAX_MS) }; }
 
     // ── Stale cache fallback ─────────────────────────────────────────────────
     // If all URLs fail but we have recent-enough stale cache, use it.
@@ -748,4 +762,4 @@ function _captureAdxDebug(candlesByTf, tfByLabel) {
 }
 function getAdxDebug() { return _adxDebug; }
 
-module.exports = { analyzeMultiTimeframe, getAdxDebug, filterSessionBars1m };
+module.exports = { analyzeMultiTimeframe, getAdxDebug, filterSessionBars1m, _fetchCandlesFromYahooForTest: fetchCandlesFromYahoo };

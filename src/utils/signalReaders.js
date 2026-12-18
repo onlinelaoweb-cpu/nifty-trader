@@ -8,7 +8,7 @@
 // hold the same marketState object and now just pass it in.
 const { VIX_T, PCR_T } = require('./thresholds');   // 5 Nov — shared VIX / PCR cut-offs
 const { isExpiryDay } = require('../api/nseData');
-const { getCandleHistory } = require('../api/indicators');
+const { getCandleHistory, getSessionCandles } = require('../api/indicators');
 const { computeDynamicLevels, classifyDynamicLevels } = require('../api/dynamicLevels');
 const { getIST, daysToNextExpiry } = require('./timeWindows');
 const { bsEstimate } = require('./pureCalc');
@@ -236,7 +236,7 @@ function computeTrapZone(marketState) {
 function computeDynamicLevelsState(marketState) {
     try {
         const candles = getCandleHistory(true);
-        const levels  = computeDynamicLevels(candles, marketState.wsHigh, marketState.wsLow);
+        const levels  = computeDynamicLevels(candles, marketState.wsHigh, marketState.wsLow, getSessionCandles());
         const zoneInfo = classifyDynamicLevels(levels, marketState.nifty);
         return { ...levels, ...zoneInfo };
     } catch (e) {

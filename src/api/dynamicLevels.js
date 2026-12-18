@@ -26,12 +26,19 @@ const { calcATR } = require('./renko');
 // ── Compute the six ATR bands off today's day-high/day-low ───────────────────
 // candles : multi-day candle buffer (same source Renko uses — getCandleHistory(true))
 // dayHigh / dayLow : today's session high/low so far (marketState.wsHigh/wsLow)
-function computeDynamicLevels(candles, dayHigh, dayLow) {
+function computeDynamicLevels(candles, dayHigh, dayLow, sessionCandles) {
     if (!dayHigh || !dayLow || dayHigh <= 0 || dayLow <= 0 || dayHigh < dayLow) {
         return { available: false, label: 'Dynamic Levels — awaiting day high/low' };
     }
 
-    const atr = calcATR(candles, 14);
+    // 18 Dec — ATR from TODAY's candles only. The multi-day buffer carries the overnight gap as one huge true range, which
+    // inflated ATR (29 at the open vs ~6-9 normally) for ~30-40 minutes. With >=6 session candles use them (shorter period
+    // until 15 exist); before that fall back to the old multi-day figure so the levels are never missing at the open.
+    let atr = null;
+    if (Array.isArray(sessionCandles) && sessionCandles.length >= 6) {
+        atr = calcATR(sessionCandles, Math.min(14, sessionCandles.length - 1));
+    }
+    if (!atr || atr <= 0) atr = calcATR(candles, 14);
     if (!atr || atr <= 0) {
         return { available: false, label: 'Dynamic Levels — awaiting ATR (need 15+ candles)' };
     }
@@ -72,10 +79,22 @@ function classifyDynamicLevels(levels, price) {
     // Punch-style "range pocket" — price sitting between L1 and H1 (i.e. it
     // hasn't even cleared the FIRST band on either side). False-breakout
     // risk is higher here; treated as a soft confidence cap, not a block.
-    const noTradeZone = !aboveH1 && !belowL1;
+    // 18 Dec — H1/L1 sit just outside the day's own high/low, and price can never be beyond the day's high/low at the moment these
+    // are computed, so "between L1 and H1" was true essentially ALL day (a trend day at +0.5% was labelled a range pocket and 90-97%
+    // BUY CALL confidence was capped to 55%). A real pocket = price stuck in the MIDDLE of a range that has some size. At the top or
+    // bottom 15% of a range >= 3x ATR price is at the extreme (a break in progress), not a pocket, so no cap there.
+    const dH = levels.dayHigh, dL = levels.dayLow, rng = dH - dL;
+    const pos = rng > 0 ? (price - dL) / rng : 0.5;
+    const atEdge = rng >= 3 * levels.atr && (pos >= 0.85 || pos <= 0.15);
+    const noTradeZone = !aboveH1 && !belowL1 && !atEdge;
 
     let zone, label;
-    if (aboveH3)      { zone = 'ABOVE_H3'; label = `🟢 Above Dynamic H3 (${h3}) — strong bullish structure, watch for profit-booking`; }
+    if (!aboveH1 && !belowL1 && atEdge) {
+        zone = pos >= 0.5 ? 'EDGE_HIGH' : 'EDGE_LOW';
+        label = pos >= 0.5
+            ? `📈 Price din ke high ke paas (range ka ${Math.round(pos * 100)}%) — range pocket nahi, break ho sakta hai · H1 ${h1}`
+            : `📉 Price din ke low ke paas (range ka ${Math.round(pos * 100)}%) — range pocket nahi, break ho sakta hai · L1 ${l1}`;
+    } else if (aboveH3)      { zone = 'ABOVE_H3'; label = `🟢 Above Dynamic H3 (${h3}) — strong bullish structure, watch for profit-booking`; }
     else if (aboveH1) { zone = 'H1_H3';    label = `↗️ Between H1 (${h1}) and H3 (${h3}) — bullish zone, ${(h3 - price).toFixed(0)}pt to H3`; }
     else if (belowL3) { zone = 'BELOW_L3'; label = `🔴 Below Dynamic L3 (${l3}) — strong bearish structure, watch for bounce`; }
     else if (belowL1) { zone = 'L1_L3';    label = `↘️ Between L1 (${l1}) and L3 (${l3}) — bearish zone, ${(price - l3).toFixed(0)}pt to L3`; }
