@@ -230,6 +230,20 @@ async function initHistoricalData() {
     console.log(`[HistData] Memory cache loaded: ${_histCache.length} candles`);
 }
 
+// Last weekday (IST, YYYY-MM-DD) whose daily candle is final: today after 15:45 IST on a weekday,
+// otherwise the previous weekday. Holidays are not known here — on a holiday this only causes one
+// harmless Yahoo fetch that finds nothing new.
+function expectedLastTradingDate(now) {
+    const ist = new Date(now.getTime() + 5.5 * 3600 * 1000);          // IST wall-clock in UTC fields
+    const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    const d = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+    const isWeekday = x => x.getUTCDay() >= 1 && x.getUTCDay() <= 5;
+    if (!(isWeekday(d) && mins >= 15 * 60 + 45)) {
+        do { d.setUTCDate(d.getUTCDate() - 1); } while (!isWeekday(d));
+    }
+    return d.toISOString().slice(0, 10);
+}
+
 // ── Top-up: fetch last 10 days to fill recent gaps ──────────────────────────
 async function topUpRecentCandles() {
     if (!_pool) return;
@@ -239,16 +253,20 @@ async function topUpRecentCandles() {
         const lastDate = r.rows[0]?.max_date;
         if (!lastDate) return;
 
-        const daysSinceLast = Math.floor((Date.now() - new Date(lastDate).getTime()) / (24 * 60 * 60 * 1000));
-        if (daysSinceLast <= 1) {
+        // 19 Dec fix: "days since last" missed a single missing EOD row (16 Dec: server restarted
+        // inside the 18:00-18:04 top-up window, so the row stayed missing until the next day and the
+        // header used a stale prev close). Compare with the last weekday whose candle should be final.
+        const expected = expectedLastTradingDate(new Date());
+        if (lastDate >= expected) {
             console.log('[HistData] Data is current — no top-up needed');
             return;
         }
 
-        console.log(`[HistData] Last data: ${lastDate} (${daysSinceLast} days ago) — fetching recent candles...`);
+        console.log(`[HistData] Last data: ${lastDate}, expected ${expected} — fetching recent candles...`);
         const candles = await fetchFromYahoo(30); // fetch last 30 days
         if (candles.length > 0) {
-            const newCandles = candles.filter(c => c.date > lastDate);
+            // never store a partial candle for today (Yahoo's daily bar is live until the close)
+            const newCandles = candles.filter(c => c.date > lastDate && c.date <= expected);
             if (newCandles.length > 0) {
                 await saveCandles(newCandles);
                 console.log(`[HistData] Top-up: added ${newCandles.length} new candles`);
@@ -536,6 +554,7 @@ async function runBacktest(options = {}) {
 }
 
 module.exports = {
+    expectedLastTradingDate,
     injectDBPool,
     initHistoricalData,
     dailyTopUp,
