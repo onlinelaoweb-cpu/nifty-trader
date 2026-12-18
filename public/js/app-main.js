@@ -1042,6 +1042,7 @@ function renderDashboard(s) {
   try { if (window.WaitStrip) window.WaitStrip.render(s); } catch (e) { console.warn('[WaitStrip] render failed:', e.message); }
   try { if (window.GapWatch) window.GapWatch.render(s); } catch (e) { console.warn('[GapWatch] render failed:', e.message); }
   try { if (window.MarketBrief) window.MarketBrief.render(s); } catch (e) { console.warn('[MarketBrief] render failed:', e.message); }
+  try { if (window.SarSaar) window.SarSaar.render(s); } catch (e) { console.warn('[SarSaar] render failed:', e.message); }
 
   // RSI
   if (s.rsi != null) {
