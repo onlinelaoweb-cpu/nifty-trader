@@ -212,13 +212,19 @@
     if (phase === 'range' && (!rFrom || !rTo)) presetRange(20);
     var ph = phase === 'range' ? rangePhase() : D.phases[phase];
     var h = '';
-    h += '<div style="font-size:11px;color:' + DIM + ';margin:0 0 10px;line-height:1.5">' + esc(D.source) + '. Sirf record, signals ya trades par koi asar nahi. Advice nahi.</div>';
+    h += '<div style="font-size:11px;color:' + DIM + ';margin:0 0 10px;line-height:1.5">' + esc(D.source) + (D.upload ? ' · daily upload se ' + esc(D.upload.to) + ' tak update' : '') + '. Sirf record, signals ya trades par koi asar nahi. Advice nahi.</div>';
     if (D.lifetime && D.lifetime.brokers) {
-      var L = D.lifetime, lt = L.brokers.reduce(function (a, b) { return a + b.loss; }, 0), rows = '';
+      var L = D.lifetime, rows = '', lt = 0;
+      // Stoxkart is live (daily uploads keep it current); the other brokers' figures are fixed from their ledgers/statements.
+      var stoxLive = D.daily && D.daily.length ? D.daily.reduce(function (a, x) { return a + x[1]; }, 0) : null;
+      var rs = function (n) { return '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN'); };
+      var sg = function (n) { return (n < 0 ? '−' : '+') + rs(n); };
       L.brokers.forEach(function (b) {
-        rows += '<tr><td style="padding:5px 6px"><b>' + esc(b.name) + '</b><div style="font-size:10px;color:' + DIM + '">' + esc(b.period) + ' · ' + esc(b.how) + '</div></td><td style="padding:5px 6px;text-align:right;color:' + R + ';white-space:nowrap">-' + inr(Math.abs(b.loss)).replace('-', '') + '</td></tr>';
+        var net = (b.name === 'Stoxkart' && stoxLive != null) ? stoxLive : -b.loss;   // net P&L: negative = loss
+        lt += net;
+        rows += '<tr><td style="padding:5px 6px"><b>' + esc(b.name) + '</b><div style="font-size:10px;color:' + DIM + '">' + esc(b.period) + ' · ' + esc(b.how) + '</div></td><td style="padding:5px 6px;text-align:right;color:' + (net < 0 ? R : G) + ';white-space:nowrap">' + sg(net) + '</td></tr>';
       });
-      rows += '<tr style="border-top:1px solid var(--border)"><td style="padding:6px"><b>Total</b></td><td style="padding:6px;text-align:right;color:' + R + ';font-weight:700">-' + inr(Math.abs(lt)).replace('-', '') + '</td></tr>';
+      rows += '<tr style="border-top:1px solid var(--border)"><td style="padding:6px"><b>Total</b></td><td style="padding:6px;text-align:right;color:' + (lt < 0 ? R : G) + ';font-weight:700">' + sg(lt) + '</td></tr>';
       var ins = '';
       (L.insights || []).forEach(function (s) {
         ins += '<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:' + (s.c === 'g' ? G : s.c === 'r' ? R : 'inherit') + '">' + esc(s.t) + '</div>' +
