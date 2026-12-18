@@ -1575,16 +1575,13 @@ function combineSignals(indicators, opts) {
         let sweepConf = sweep.strength === 3 ? 70 : 55;
         const sweepReasons = [sweep.reason, `⏰ ${ew.label} — sweep-reversal exception (small size, tight SL, fast exit)`];
 
-        // Bonus: if the reversal direction also points toward Max Pain, this is
-        // often the magnet pulling price back — bump confidence and say so.
+        // 19 Dec — the +10 confidence bonus for "reversal points toward Max Pain" is REMOVED (owner decision: no evidence it helps).
+        // The note stays as information only; confidence is exactly what the sweep strength says.
         if (marketState.maxPain?.strike && marketState.nifty > 0) {
             const towardMP = sweep.direction === 'BULLISH'
                 ? marketState.maxPain.strike > marketState.nifty
                 : marketState.maxPain.strike < marketState.nifty;
-            if (towardMP) {
-                sweepConf = Math.min(sweepConf + 10, 75);
-                sweepReasons.push(`🧲 Aligned with Max Pain pull toward ${marketState.maxPain.strike}`);
-            }
+            if (towardMP) sweepReasons.push(`🧲 Max Pain ${marketState.maxPain.strike} isi disha mein hai (sirf jaankari — confidence mein koi bonus nahi)`);
         }
         if (isExpiryDay()) {
             sweepReasons.push('⚡ Expiry day — extra gamma risk, keep size smaller + booking faster than usual');

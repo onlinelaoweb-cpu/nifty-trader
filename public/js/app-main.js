@@ -2167,6 +2167,21 @@ function updateInsightsUI(s) {
       if (labelEl && dt.recommendation) labelEl.textContent = (s.noTrade && s.noTrade.active) ? dt.recommendation.label.replace('✅ Recommended:', 'Din ka jhukav (abhi entry nahi):') : dt.recommendation.label;
     }
 
+    // Max Pain zone (19 Dec) — display only: where Max Pain sits against spot. No signal, gate or confidence reads this.
+    try {
+      const mpEl = document.getElementById('ins-maxpain-label');
+      if (mpEl) {
+        let mp = Number(s.maxPain && s.maxPain.strike);
+        if (!(mp > 0)) { const L = (s.srLevels && Array.isArray(s.srLevels.levels)) ? s.srLevels.levels.find(x => x && x.type === 'MP') : null; mp = L ? Number(L.price) : NaN; }
+        const px = Number(s.nifty);
+        if (mp > 0 && px > 0) {
+          const d = px - mp, pct = d / mp * 100, ad = Math.abs(Math.round(d));
+          const mag = Math.abs(pct) <= 0.5;
+          mpEl.textContent = 'Max Pain ' + Math.round(mp) + ' · spot Max Pain se ' + ad + ' pts ' + (d > 0 ? 'upar' : d < 0 ? 'neeche' : '(barabar)') + ' (' + Math.abs(pct).toFixed(2) + '%)' + (mag ? ' — magnet zone (±0.5% ke andar)' : '') + (s.maxPain && s.maxPain.expiryDay ? ' · expiry din' : '') + '. Signal ya confidence par koi asar nahi.';
+        } else mpEl.textContent = 'Max Pain abhi nahi aaya (option chain ke baad dikhega).';
+      }
+    } catch (e) { /* display only */ }
+
     // Trap Zone
     const tz = s.trapZone;
     if (tz) {
