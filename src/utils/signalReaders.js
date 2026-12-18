@@ -511,7 +511,10 @@ function computeMarketRegime(marketState) {
     if (keg) activeRules.push(`Size capped ${keg.capPct}% (${keg.why})`);
     if (vt) activeRules.push(`Size capped ${vt.capPct}%${vt.capPct === 0 ? " — no option buying" : ""} (${vt.why})`);
     if (tags.includes('GAP_DAY'))    activeRules.push(`Large ${marketState.premarketGap?.zone === 'GAP_UP' ? 'gap-up' : 'gap-down'} open (${marketState.premarketGap?.gapPct}%) — first-hour moves less reliable, gap-fill risk both ways`);
-    if (tags.includes('RANGE'))      activeRules.push('Dynamic Levels no-trade range-pocket cap active');
+    // 19 Dec: this line used to follow the day-type RANGE tag, so it said "cap active" even with no Dynamic Levels data (weekend/pre-open)
+    // and at the day's edges where the cap no longer applies. It now reports the real cap state (same flag the 55% cap reads).
+    { const _dl = marketState.dynamicLevels;
+      if (_dl?.available) activeRules.push(_dl.noTradeZone ? 'Dynamic Levels range-pocket cap active (price H1–L1 ke andar, din ke edge se door)' : 'Dynamic Levels: range-pocket cap nahi lag raha (price din ke high/low ke paas ya band ke bahar)'); }
     if (tags.includes('TRENDING'))   activeRules.push('Momentum/breakout confluence factors weighted normally');
 
     return {
