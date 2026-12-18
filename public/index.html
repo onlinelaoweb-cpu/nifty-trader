@@ -6140,11 +6140,14 @@ function updateInsightsUI(s) {
             const rng = dl.dayHigh - dl.dayLow, rx = dl.atr > 0 ? (rng / dl.atr).toFixed(1) : '--';
             const pos = rng > 0 ? Math.round((px - dl.dayLow) / rng * 100) : 50;
             const gap = dl.atr > 0 ? (dl.atr * 0.5).toFixed(1) : '--';
-            const hint = dl.aboveH1 ? 'H1 ke upar tika hai — ek candle ka close H1 ke upar rahe to hi breakout maano.'
-              : dl.belowL1 ? 'L1 ke neeche tika hai — ek candle ka close L1 ke neeche rahe to hi breakdown maano.'
+            // Levels are recomputed about once a minute, but price is live: in a fast move price can already be past L1/H1 (and past the
+            // stored day low/high) before the levels catch up. Compare the LIVE price with the stored bands so that is visible.
+            const liveUp = px > dl.h1, liveDn = px < dl.l1;
+            const hint = (liveUp || dl.aboveH1) ? 'Price abhi H1 ke upar hai (levels ~1 min purane, jald refresh honge) — ek candle ka close H1 ke upar rahe to hi breakout maano.'
+              : (liveDn || dl.belowL1) ? 'Price abhi L1 ke neeche hai (levels ~1 min purane, jald refresh honge) — ek candle ka close L1 ke neeche rahe to hi breakdown maano.'
               : 'Range ke andar hai — H1/L1 se bahar candle CLOSE aane tak breakout nahi.';
             return '<div style="grid-column:1/-1;margin-top:6px;border-top:1px solid rgba(255,255,255,.08);padding-top:6px">' + lad +
-              '<div style="font-size:11px;color:var(--dim);margin-top:6px;line-height:1.5">Aaj ki range <b>' + rng.toFixed(0) + ' pt</b> = <b>' + rx + '× ATR</b> · price range ke <b>' + pos + '%</b> par (0% = low, 100% = high) · H1/H2/H3 aur L1/L2/L3 ke beech sirf <b>' + gap + ' pt</b> ka gap, yaani teeno ek hi zone hain, alag targets nahi.<br>👉 ' + hint + '</div></div>';
+              '<div style="font-size:11px;color:var(--dim);margin-top:6px;line-height:1.5">Aaj ki range <b>' + rng.toFixed(0) + ' pt</b> = <b>' + rx + '× ATR</b> · price range ke <b>' + (pos < 0 ? 'neeche (naya low ban raha)' : pos > 100 ? 'upar (naya high ban raha)' : pos + '%') + '</b> (0% = low, 100% = high) · H1/H2/H3 aur L1/L2/L3 ke beech sirf <b>' + gap + ' pt</b> ka gap, yaani teeno ek hi zone hain, alag targets nahi.<br>👉 ' + hint + '</div></div>';
           } catch (e) { return ''; } })()}
         ` : '';
       }
