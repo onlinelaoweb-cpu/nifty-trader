@@ -31,7 +31,7 @@
     var st = document.createElement('style'); st.id = 'cal-css';
     st.textContent = '#cal-card{margin-bottom:14px}.cal-box{border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:10px}.cal-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}' +
       '.cal-h{font-size:11px;color:var(--dim);letter-spacing:.5px}.cal-b{display:flex;gap:4px}.cal-b button{padding:3px 8px;font-size:11px}' +
-      '.cal-v{font-size:12.5px;line-height:1.45;color:var(--text);margin-bottom:6px}.cal-v.inverted{color:var(--red)}.cal-v.works{color:var(--green)}.cal-v.maybe,.cal-v.flat,.cal-v.few{color:var(--amber)}' +
+      '.cal-v{font-size:12.5px;line-height:1.45;color:var(--text);margin-bottom:6px}.cal-v.inverted{color:var(--red)}.cal-v.works{color:var(--green)}.cal-v.maybe,.cal-v.flat,.cal-v.few,.cal-v.noisy{color:var(--amber)}' +
       '.cal-n{font-size:10.5px;color:var(--dim);line-height:1.4;margin-top:6px;opacity:.85}.cal-t{margin-top:10px}.cal-th{font-size:11px;color:var(--dim);margin-bottom:3px}' +
       '.cal-tb{width:100%;border-collapse:collapse;font-size:11.5px;font-family:"Share Tech Mono",monospace}.cal-tb th{font-weight:400;color:var(--dim);text-align:right;padding:2px 4px;font-size:10px}.cal-tb th:first-child,.cal-tb td:first-child{text-align:left}' +
       '.cal-tb td{text-align:right;padding:2px 4px;border-top:1px solid rgba(255,255,255,0.05)}.cal-tb tr.thin td{opacity:.6}.cal-tb td.up{color:var(--green)}.cal-tb td.dn{color:var(--red)}';

@@ -73,7 +73,11 @@ function confidenceVerdict(buckets) {
     const sep = hi.winLo !== null && lo.winHi !== null && hi.winLo > lo.winHi;
     if (d >= 10 && sep) return { code: 'works', text: `Confidence kaam kar rahi hai: ${hi.key} ka win ${hi.winPct}% vs ${lo.key} ka ${lo.winPct}%, aur dono ke 95% range alag hain.` };
     if (d >= 10) return { code: 'maybe', text: `Upar wale bucket (${hi.key}) ka win ${hi.winPct}% vs ${lo.key} ka ${lo.winPct}% hai, par range mil rahe hain, yani abhi pakka nahi.` };
-    if (d <= -5) return { code: 'inverted', text: `Ulta dikh raha hai: ${hi.key} ka win ${hi.winPct}% hai, ${lo.key} ke ${lo.winPct}% se kam. Confidence number par bharosa mat karo, pehle iski wajah dhundo.` };
+    if (d <= -5) {
+        const sepInv = lo.winLo !== null && hi.winHi !== null && lo.winLo > hi.winHi;
+        if (sepInv) return { code: 'inverted', text: `Ulta dikh raha hai: ${hi.key} ka win ${hi.winPct}% hai, ${lo.key} ke ${lo.winPct}% se kam, aur dono ke 95% range alag hain. Confidence number par bharosa mat karo, pehle iski wajah dhundo.` };
+        return { code: 'noisy', text: `Ulta dikh raha hai (${hi.key}: ${hi.winPct}% vs ${lo.key}: ${lo.winPct}%), par 95% range mil rahe hain, yani ye sirf sanyog bhi ho sakta hai. Confidence se faida abhi saabit nahi, nuksan bhi nahi. Zyada trades jama hone do.` };
+    }
     return { code: 'flat', text: `Confidence se win rate nahi badal raha (${lo.key}: ${lo.winPct}%, ${hi.key}: ${hi.winPct}%). Matlab number abhi trade chunne mein madad nahi karta.` };
 }
 

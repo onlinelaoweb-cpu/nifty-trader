@@ -31,7 +31,8 @@ let a = C.aggregate(mk([[50, 40, 12], [90, 40, 30]]));
 assert.strictEqual(a.verdict.code, 'works'); assert.strictEqual(a.total, 80); assert.strictEqual(a.confMatched, 80);
 assert.deepStrictEqual(a.byConfidence.map((b) => b.key), ['<55', '85+']);
 a = C.aggregate(mk([[50, 40, 20], [90, 40, 22]])); assert.strictEqual(a.verdict.code, 'flat');
-a = C.aggregate(mk([[50, 40, 24], [90, 40, 14]])); assert.strictEqual(a.verdict.code, 'inverted');
+a = C.aggregate(mk([[50, 60, 42], [90, 60, 18]])); assert.strictEqual(a.verdict.code, 'inverted');   // 70% vs 30%, ranges apart
+a = C.aggregate(mk([[60, 17, 5], [70, 32, 2]])); assert.strictEqual(a.verdict.code, 'noisy'); assert.ok(/sanyog/.test(a.verdict.text));   // the 19 Dec live case: 29% (n=17) vs 6% (n=32), ranges overlap
 a = C.aggregate(mk([[50, 16, 5], [90, 16, 9]])); assert.strictEqual(a.verdict.code, 'maybe');   // +25 pts but ranges overlap at n=16
 a = C.aggregate(mk([[50, 10, 3], [90, 40, 30]])); assert.strictEqual(a.verdict.code, 'few');    // <55 bucket too thin to judge
 assert.ok(a.byConfidence[0].thin && !a.byConfidence[1].thin);
