@@ -143,6 +143,7 @@
     }
     if (st.open.length >= 10) return { ok: false, error: 'Ek saath 10 se zyada open trade nahi' };
     var spot = n(o.spot) || n(o.chain && o.chain.spot) || 0;
+    var lh2 = limitHit(st, { nifty: spot || null, chain: o.chain }, now); if (lh2) return { ok: false, error: limitMsg(lh2) };
     if (!buy && !(spot > 0)) return { ok: false, error: 'Live Nifty bhav nahi mila' };
     var need = buy ? fillPx * qty : spot * qty * MARGIN_RATE, acc = account(st, { nifty: spot || null, chain: o.chain });
     if (need > acc.free) {
@@ -164,6 +165,9 @@
     var exp = o.expiry || (o.chain && o.chain.expiry) || '', ltp = premFor(o.chain, o.opt, k, exp);
     if (!(ltp > 0)) return { ok: false, error: 'Is strike ka live premium nahi mila — doosra strike chuno' };
     if (!(lots >= 1 && lots <= 50)) return { ok: false, error: 'Lots 1 se 50 ke beech rakho' };
+    var gctx = { nifty: n(o.spot) || n(o.chain && o.chain.spot), chain: o.chain }, lh = limitHit(st, gctx, o.now);
+    if (lh) return { ok: false, error: limitMsg(lh) };
+    if (buy && !o.confirmAveraging) { var aw = avgWarn(st, o.opt, gctx); if (aw) return { ok: false, needConfirm: true, warn: aw }; }
     var base = { opt: o.opt, strike: k, expiry: exp, side: side, lots: lots, lot: lot, product: product, otype: type, spot: n(o.spot) || n(o.chain && o.chain.spot), chain: o.chain, ltp: ltp,
       slPrem: o.slPrem, tgPrem: o.tgPrem, slSpec: o.slSpec, tgSpec: o.tgSpec };
     var price = n(o.price), fp;
@@ -264,6 +268,24 @@
       var p = markOf(t, cx); if (p > 0) { closeAt(st, t, p, now, reason || 'Din ka end'); c++; }
     });
     return c;
+  }
+  // ---- 19 Dec: daily loss limit + averaging warning (paper account only; nothing here touches signals or the real broker) ----
+  // limit = positive rupees, or blank/0 = off. Today's P&L = trades closed today (IST) + open trades marked to the live premium.
+  function setDayLimit(st, v) {
+    if (v === null || v === undefined || String(v).trim() === '' || Number(v) === 0) { st.dayLimit = null; return { ok: true, off: true }; }
+    var c = n(v); if (!(c >= 500 && c <= 100000000)) return { ok: false, error: 'Loss limit ₹500 se ₹10 crore ke beech rakho (band karne ke liye khali chhodo)' };
+    st.dayLimit = Math.round(c); return { ok: true };
+  }
+  function dayPnl(st, c, now) { var day = istDay(now), sum = 0; (st.closed || []).forEach(function (t) { if (istDay(t.exitTs) === day) sum += t.rs; }); return sum + unreal(st, c); }
+  function limitHit(st, c, now) { var L = n(st.dayLimit); if (!(L > 0)) return null; var p = dayPnl(st, c, now); return p <= -L ? { limit: L, pnl: p } : null; }
+  function limitMsg(h) { return 'Aaj ka loss limit (₹' + Math.round(h.limit).toLocaleString('en-IN') + ') lag chuka hai (aaj ' + inr(h.pnl) + ') — naya order nahi. Aaj ruk jao, kal fresh shuru karo.'; }
+  // BUY of the same option side (CE/PE) while an open BUY of that side is already >= 3% below its entry = averaging down
+  function avgWarn(st, opt, c) {
+    var bad = null; (st.open || []).forEach(function (t) {
+      if (bad || !t.opt || t.opt !== opt || t.side !== 'BUY') return;
+      var m = markOf(t, c); if (m > 0 && m <= t.entry * 0.97) bad = { strike: t.strike, entry: t.entry, mark: m };
+    });
+    return bad ? 'Girte option mein aur khareedna (averaging): ' + bad.strike + ' ' + opt + ' abhi ' + bad.mark.toFixed(2) + ' par hai (entry ' + bad.entry.toFixed(2) + ', ' + Math.round((1 - bad.mark / bad.entry) * 100) + '% neeche). Aapke data mein ye sabse mehnga pattern raha hai.' : null;
   }
   function setCapital(st, v) {
     var c = n(v); if (!(c >= 10000 && c <= 100000000)) return { ok: false, error: 'Capital ₹10,000 se ₹10 crore ke beech rakho' };
@@ -441,12 +463,19 @@
     if (!sv && !hs) return '';
     return '<div style="display:flex;align-items:center;gap:8px;margin-top:3px;">' + (sv ? '<div style="flex:0 0 auto;">' + sv + '</div>' : '') + (hs ? '<div style="font-size:11px;color:var(--dim);line-height:1.35;">Peak <b style="color:' + col(hs.best) + ';">' + inr(hs.best) + '</b><br>Low <b style="color:' + col(hs.worst) + ';">' + inr(hs.worst) + '</b></div>' : '') + '</div>';
   }
+  function limitBanner(c) {
+    var L = n(st.dayLimit); if (!(L > 0)) return '';
+    var p = dayPnl(st, c, Date.now()), hit = p <= -L;
+    return '<div style="font-size:12px;margin:0 0 8px;padding:6px 8px;border-radius:8px;border:1px solid ' + (hit ? 'var(--red)' : 'var(--border)') + ';color:' + (hit ? 'var(--red)' : 'var(--dim)') + ';">' +
+      (hit ? '🛑 Aaj ka loss limit lag gaya (' + inr(p) + ' / −' + inr2(L) + ') — naye paper order band. Kal fresh shuru karo.' : 'Aaj ka loss limit −' + inr2(L) + ' · abhi aaj ' + inr(p)) + '</div>';
+  }
   function drawChain(host) {
     var live = marketLive(lastS), c = ctx(), A = account(st, c), ps = openPnl(st, c), S = stats(st), h = [], s = lastS || {};
     var chg = n(s.change), pct = n(s.changePct);
     h.push('<div class="tool-card"><div class="tool-title">📝 PAPER TRADE <span style="font-size:11px;color:var(--dim);font-weight:400;">virtual — asli paisa nahi</span></div>');
     h.push('<div style="font-size:12px;color:var(--dim);margin-bottom:8px;line-height:1.5;">Nifty options ka apna manual trade: chain mein CALL/PUT ka premium dabao, order ticket kholo. Broker, signal ya Signal Journal se koi link nahi. Record sirf isi phone/browser mein save hota hai.</div>');
     h.push(accountStrip(A));
+    h.push(limitBanner(c));
     h.push('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div><div style="font-weight:700;">NIFTY <span style="font-size:11px;color:var(--dim);">Indices ' + (live ? '🟢 LIVE' : '🌙 band') + '</span></div></div><div style="text-align:right;"><div style="font-family:\'Share Tech Mono\',monospace;font-size:20px;font-weight:700;color:' + col(chg) + ';">' + (lastPrice > 0 ? lastPrice.toFixed(2) : '--') + '</div>' + (chg !== null ? '<div style="font-size:12px;color:' + col(chg) + ';">' + (chg > 0 ? '+' : '') + chg.toFixed(2) + (pct !== null ? ' (' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%)' : '') + '</div>' : '') + '</div></div>');
     h.push('<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><input id="pt-search" class="ptx-in" style="text-align:left;font-size:14px;" inputmode="numeric" placeholder="🔍 Search Strike Price" value="' + esc(search) + '">' +
       '<select class="ptx-in" style="font-size:14px;"><option>Expiry: ' + esc(chain && chain.expiry ? expLabelY(chain.expiry) : '--') + '</option></select></div>');
@@ -500,7 +529,7 @@
       h.push('<div style="font-size:12px;letter-spacing:1px;color:var(--dim);margin:8px 0 4px;">ORDER LOG</div>');
       st.log.slice(0, 5).forEach(function (l) { h.push('<div style="font-size:11px;color:var(--dim);">' + hhmm(l.ts) + ' · ' + esc(l.text) + '</div>'); });
     }
-    h.push('<div style="margin-top:8px;display:flex;gap:6px;align-items:center;justify-content:space-between;"><span style="display:flex;gap:4px;align-items:center;font-size:11px;color:var(--dim);">Capital ₹<input id="pt-cap" type="number" min="10000" step="10000" value="' + esc(st.capital) + '" style="width:92px;padding:3px;background:var(--bg3);color:var(--text);border:1px solid var(--border);border-radius:6px;"><button data-pt-cap="1" class="tg-btn" style="padding:3px 8px;font-size:11px;">Set</button></span><button data-pt-reset="1" class="tg-btn" style="padding:3px 10px;font-size:11px;opacity:.8;">' + (confirmReset ? 'Pakka? Sab mit jayega — dobara dabao' : 'Paper account reset') + '</button></div>');
+    h.push('<div style="margin-top:8px;display:flex;gap:6px;align-items:center;justify-content:space-between;"><span style="display:flex;gap:4px;align-items:center;font-size:11px;color:var(--dim);">Capital ₹<input id="pt-cap" type="number" min="10000" step="10000" value="' + esc(st.capital) + '" style="width:92px;padding:3px;background:var(--bg3);color:var(--text);border:1px solid var(--border);border-radius:6px;"><button data-pt-cap="1" class="tg-btn" style="padding:3px 8px;font-size:11px;">Set</button></span><span style="display:flex;gap:4px;align-items:center;font-size:11px;color:var(--dim);" title="Aaj ka loss isse zyada hote hi naye paper order band. Khali = band.">Loss limit ₹<input id="pt-lim" type="number" min="500" step="500" value="' + esc(st.dayLimit || '') + '" placeholder="off" style="width:70px;padding:3px;background:var(--bg3);color:var(--text);border:1px solid var(--border);border-radius:6px;"><button data-pt-lim="1" class="tg-btn" style="padding:3px 8px;font-size:11px;">Set</button></span><button data-pt-reset="1" class="tg-btn" style="padding:3px 10px;font-size:11px;opacity:.8;">' + (confirmReset ? 'Pakka? Sab mit jayega — dobara dabao' : 'Paper account reset') + '</button></div>');
     h.push('</div>');
     var old = $('pt-chainbox'), top = old ? old.scrollTop : 0;
     host.innerHTML = h.join('');
@@ -567,7 +596,7 @@
   }
   function onClick(e) {
     try {
-      var el = e.target && e.target.closest ? e.target.closest('[data-pt-pick],[data-pt-back],[data-pt-oside],[data-pt-prod],[data-pt-ptype],[data-pt-val],[data-pt-step],[data-pt-place],[data-pt-close],[data-pt-cancel],[data-pt-reset],[data-pt-cap]') : null; if (!el) return;
+      var el = e.target && e.target.closest ? e.target.closest('[data-pt-pick],[data-pt-back],[data-pt-oside],[data-pt-prod],[data-pt-ptype],[data-pt-val],[data-pt-step],[data-pt-place],[data-pt-close],[data-pt-cancel],[data-pt-reset],[data-pt-cap],[data-pt-lim]') : null; if (!el) return;
       readForm(); var now = Date.now(), a = function (k) { return el.getAttribute(k); }, has = function (k) { return el.hasAttribute(k); };
       if (has('data-pt-pick')) {
         var pr = a('data-pt-pick').split(':'); order.opt = pr[0] === 'PE' ? 'PE' : 'CE'; order.strike = Number(pr[1]); order.side = 'BUY'; order.ptype = 'MARKET'; order.price = ''; order.validity = 'DAY'; order.sl = ''; order.tg = ''; msg = ''; confirmReset = false;   /* every new ticket opens as Buy / Market (product and lots are remembered) */ view = 'order'; try { window.scrollTo(0, 0); } catch (x) { /* ignore */ }
@@ -580,8 +609,9 @@
       else if (has('data-pt-place')) {
         if (!marketLive(lastS)) msg = 'Market band hai — paper trade 09:15–15:30 mein hi.';
         else {
-          var r = openOption(st, { opt: order.opt, strike: order.strike, chain: chain, spot: lastPrice, lots: order.lots, side: order.side, product: order.product, type: order.ptype, price: order.price, validity: order.validity,
-            slSpec: { v: order.sl, u: order.slu }, tgSpec: { v: order.tg, u: order.tgu }, lot: chain && chain.lot, expiry: chain && chain.expiry, now: now });
+          var oo = { opt: order.opt, strike: order.strike, chain: chain, spot: lastPrice, lots: order.lots, side: order.side, product: order.product, type: order.ptype, price: order.price, validity: order.validity,
+            slSpec: { v: order.sl, u: order.slu }, tgSpec: { v: order.tg, u: order.tgu }, lot: chain && chain.lot, expiry: chain && chain.expiry, now: now }, r = openOption(st, oo);
+          if (r.needConfirm) { if (root.confirm && root.confirm(r.warn + '\n\nPhir bhi lena hai?')) { oo.confirmAveraging = true; r = openOption(st, oo); } else r = { ok: false, error: 'Order nahi liya — girte option mein aur khareedna roka.' }; }
           if (r.ok) { save(st); msg = r.pending ? 'Order pending list mein lag gaya — premium us level par aate hi fill hoga.' : 'Order fill ho gaya.'; view = 'chain'; if (r.pending) note(st, now, order.side + ' ' + order.strike + ' ' + order.opt + ' ' + order.ptype + ' ' + order.price + ' pending'); save(st); }
           else msg = r.error;
         }
@@ -590,8 +620,9 @@
         msg = mk > 0 && closeTrade(st, id, mk, now) ? '' : 'Bhav nahi mila — thodi der baad try karo'; save(st);
       } else if (has('data-pt-cancel')) { cancelPending(st, Number(a('data-pt-cancel')), now, 'haath se'); save(st); msg = ''; }
       else if (has('data-pt-cap')) { confirmReset = false; var ci = $('pt-cap'), cr = setCapital(st, ci ? ci.value : null); msg = cr.ok ? 'Capital set ho gaya.' : cr.error; if (cr.ok) save(st); }
+      else if (has('data-pt-lim')) { confirmReset = false; var li = $('pt-lim'), lr = setDayLimit(st, li ? li.value : null); msg = lr.ok ? (lr.off ? 'Loss limit band.' : 'Aaj ka loss limit set: ₹' + st.dayLimit.toLocaleString('en-IN')) : lr.error; if (lr.ok) save(st); }
       else if (has('data-pt-reset')) {
-        if (confirmReset) { var keepCap = st.capital; st = blank(); st.capital = keepCap; save(st); confirmReset = false; msg = 'Paper account reset ho gaya.'; } else { confirmReset = true; msg = ''; }
+        if (confirmReset) { var keepCap = st.capital, keepLim = st.dayLimit; st = blank(); st.capital = keepCap; if (keepLim) st.dayLimit = keepLim; save(st); confirmReset = false; msg = 'Paper account reset ho gaya.'; } else { confirmReset = true; msg = ''; }
       }
       draw();
     } catch (err) { try { console.warn('[PaperTrade]', err && err.message); } catch (_) {} }
@@ -659,7 +690,7 @@
       redrawIfIdle();
     } catch (e) { try { console.warn('[PaperTrade]', e && e.message); } catch (_) {} }
   }
-  var api = { flashDir: flashDir, histClean: histClean, fmtD: fmtD, histPush: histPush, histStats: histStats, sparkSvg: sparkSvg, strikeGuide: strikeGuide, suspect: suspect, tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
+  var api = { flashDir: flashDir, histClean: histClean, fmtD: fmtD, histPush: histPush, histStats: histStats, sparkSvg: sparkSvg, strikeGuide: strikeGuide, suspect: suspect, tradingDay: tradingDay, dayStats: dayStats, processPending: processPending, cancelPending: cancelPending, cancelAllPending: cancelAllPending, settleExpired: settleExpired, openOption: openOption, optCharges: optCharges, premFor: premFor, SLIP: SLIP, account: account, setCapital: setCapital, setDayLimit: setDayLimit, dayPnl: dayPnl, limitHit: limitHit, avgWarn: avgWarn, blank: blank, openTrade: openTrade, closeTrade: closeTrade, onTick: onTick, squareOffAll: squareOffAll, stats: stats, openPnl: openPnl, trPts: trPts, marketLive: marketLive, render: render, spot: function () { return lastPrice; }, LOT: LOT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PaperTrade = api;
 })(typeof window !== 'undefined' ? window : this);
