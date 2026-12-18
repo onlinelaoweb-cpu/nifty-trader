@@ -14672,7 +14672,13 @@ app.get('/api/signal-accuracy', async (req, res) => {
         `, accParams);
         // 28 Sep — flag strategies whose Telegram alerts are currently
         // auto-muted (30+ Trade-Coach results with a negative average).
-        const rows = r.rows.map(row => ({ ...row, muted: _mutedStrategies.has(`${row.instrument}|${row.source}`) }));
+        // 19 Dec — the mute decision uses the ALL-TIME Trade-Coach avg (_triggerScorecard, GROUP BY source, no date window, clamped +-100)
+        // while the card shows the selected period, so the two can disagree. Expose the all-time basis so the card can say so (display only).
+        const rows = r.rows.map(row => {
+            const key = `${row.instrument}|${row.source}`, sc = _triggerScorecard[key];
+            return { ...row, muted: _mutedStrategies.has(key),
+                     mute_avg: sc && sc.coachAvg != null ? Math.round(sc.coachAvg * 10) / 10 : null, mute_n: sc ? sc.coachN : null, mute_days: sc ? sc.coachDays : null };
+        });
         res.json({ success: true, days: accDays, rows, automute: { enabled: AUTOMUTE_ENABLED, minSamples: AUTOMUTE_MIN_SAMPLES, fastMinSamples: AUTOMUTE_FAST_MIN_SAMPLES, fastAvgPct: AUTOMUTE_FAST_AVG } });
     } catch (e) {
         res.json({ success: false, error: e.message });
