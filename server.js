@@ -286,6 +286,7 @@ const _plainText = (x) => String(x == null ? '' : x).replace(/[<>]/g, '').slice(
 const _cookieRescueLogged = new Map();   // ip -> last log ts (so a 5-second reconnect loop does not spam the log)
 // 19 Dec — failed-login lockout (see src/utils/authLockout.js): 30 WRONG tokens from one IP in 10 min -> that IP gets 429 for 15 min.
 const _authLock = require('./src/utils/authLockout').createLockout();
+const { aggregate: calibrationAggregate } = require('./src/utils/calibration');
 if (process.env.APP_TOKEN && String(process.env.APP_TOKEN).length < 20) console.warn(`[Auth] ⚠ APP_TOKEN is only ${String(process.env.APP_TOKEN).length} characters — use 24+ random characters (Railway > Variables > APP_TOKEN), then log in again.`);
 app.use('/api', (req, res, next) => {
     if (req.path === '/health') return next();
@@ -14816,6 +14817,32 @@ app.get('/api/engine-track-record', async (req, res) => {
         const raw = parseInt(req.query.days);
         const days = Number.isFinite(raw) ? Math.max(0, Math.min(raw, 365)) : 30;
         res.json({ success: true, ...(await queryEngineTrackRecord(days)) });
+    } catch (e) {
+        res.json({ success: false, error: e.message });
+    }
+});
+
+// 19 Dec — CALIBRATION REPORT (read-only). Does a higher confidence / a time slot / a Dynamic-Levels zone / a VIX band really do better?
+// Closed Main-engine trades (signal_performance) joined to the signal_log row of the same fire (+-5 min, same side) for confidence.
+// Reads existing tables only; changes no signal, gate, mute or trade. Aggregation lives in src/utils/calibration.js (tested).
+// ?days=30|90|0 (0 = all time; default 90)
+app.get('/api/calibration', async (req, res) => {
+    if (!dbPool) return res.json({ success: false, error: 'DB not connected' });
+    try {
+        const raw = parseInt(req.query.days);
+        const days = Number.isFinite(raw) ? Math.max(0, Math.min(raw, 365)) : 90;
+        const r = await dbPool.query(`
+            SELECT p.ts, p.signal, p.target_hit, p.sl_hit, p.partial_win, p.entry, p.exit_premium, p.dyn_zone, p.entry_vix, l.confidence
+            FROM signal_performance p
+            LEFT JOIN LATERAL (
+                SELECT confidence FROM signal_log l
+                WHERE l.signal = p.signal AND l.ts BETWEEN p.ts - interval '5 minutes' AND p.ts + interval '1 minute'
+                ORDER BY ABS(EXTRACT(EPOCH FROM (l.ts - p.ts))) LIMIT 1
+            ) l ON true
+            WHERE p.closed = true AND p.source = 'main'
+              AND ($1::int = 0 OR p.trade_date >= (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE - $1::int)
+            ORDER BY p.ts`, [days]);
+        res.json({ success: true, days, ...calibrationAggregate(r.rows) });
     } catch (e) {
         res.json({ success: false, error: e.message });
     }

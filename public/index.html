@@ -1953,6 +1953,8 @@ function renderBitcoinLiveUI(d) {
     </div>
     <!-- TRACK RECORD PULSE (13 Oct) — "can this be luck?" read of every source; /js/track-pulse.js; display only -->
     <div id="tp2-card"></div>
+    <!-- 19 Dec — CALIBRATION: does higher confidence / time slot / zone / VIX really win more? /js/calibration-card.js + /api/calibration; loads on button press; display only -->
+    <div id="cal-card"></div>
 
     <!-- 4 Oct — ENGINE TRACK RECORD: Main Engine / MTF Tracker / Classic side by side.
          Data: /api/engine-track-record (read-only; reads tables the app already fills). -->
@@ -2731,6 +2733,7 @@ function renderVolumeScannerUI(d) {
 <script src="/js/gap-watch.js" defer></script>
 <script src="/js/market-brief.js" defer></script>
 <script src="/js/sar-saar.js" defer></script>
+<script src="/js/calibration-card.js" defer></script>
 <script src="/js/sm-notes.js" defer></script>
 <script src="/js/net-pnl.js" defer></script>
 </body>
