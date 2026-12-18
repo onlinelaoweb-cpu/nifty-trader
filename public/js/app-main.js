@@ -1449,7 +1449,7 @@ function renderDashboard(s) {
     // Ab pehli line "market band/khula nahi" ho to baaki lines ko "pichle session ka data" ke label ke saath dikhate hain. Display-only.
     const _closedRe = /Market (not open yet|closed)/i;
     const _isClosed = _closedRe.test(String(s.reason[0] || ''));
-    const _rows = s.reason.map(r => `<div class="reason-row"${_isClosed && !_closedRe.test(String(r)) ? ' style="opacity:.55"' : ''}>${r}</div>`);
+    const _rows = s.reason.map(r => `<div class="reason-row"${_isClosed && !_closedRe.test(String(r)) ? ' style="opacity:.55"' : ''}>${_ajEsc(r)}</div>`);
     if (_isClosed && _rows.length > 1) _rows.splice(1, 0, '<div class="reason-row" style="opacity:.8;font-size:11px">⏸ Neeche ki lines pichle session ka data hain (abhi live nahi)</div>');
     reasonsEl.innerHTML = _rows.join('');
   }
@@ -1933,7 +1933,7 @@ function updateGlobalUI(g) {
   }
 
   const reasons = document.getElementById('global-reasons');
-  if (reasons && g.reasons) reasons.innerHTML = g.reasons.map(r => `<div class="reason-row">${r}</div>`).join('');
+  if (reasons && g.reasons) reasons.innerHTML = g.reasons.map(r => `<div class="reason-row">${_ajEsc(r)}</div>`).join('');
 
   const score = g.score || 0;
   const scoreFill = document.getElementById('global-score-fill');
@@ -2149,8 +2149,8 @@ function updateInsightsUI(s) {
         // 17 Dec — reasons marked ✅ are supportive readings, not blockers: show them apart so the list does not read as "why no trade" for good news.
         const _rs = s.noTrade.reasons, _ok = _rs.filter(r => String(r).includes('✅')), _bad = _rs.filter(r => !String(r).includes('✅'));
         noTradeReasons.innerHTML = _bad.length
-          ? _bad.map(r => `<div>• ${r}</div>`).join('') + (_ok.length ? `<div style="color:var(--dim);font-size:11px;margin-top:4px;">Achhi baatein (par entry ke liye kaafi nahi): ${_ok.map(r => String(r).replace(/\s*✅/g, '')).join(' · ')}</div>` : '')
-          : _rs.map(r => `<div>• ${r}</div>`).join('');
+          ? _bad.map(r => `<div>• ${_ajEsc(r)}</div>`).join('') + (_ok.length ? `<div style="color:var(--dim);font-size:11px;margin-top:4px;">Achhi baatein (par entry ke liye kaafi nahi): ${_ok.map(r => _ajEsc(String(r).replace(/\s*✅/g, ''))).join(' · ')}</div>` : '')
+          : _rs.map(r => `<div>• ${_ajEsc(r)}</div>`).join('');
       } else {
         noTradeWrap.style.display = 'none';
       }
@@ -2303,7 +2303,7 @@ function updateInsightsUI(s) {
     if (nsd) {
       const newsWrap  = document.getElementById('ins-news-wrap');
       const newsLabel = document.getElementById('ins-news-label');
-      if (newsLabel) newsLabel.innerHTML = (nsd.label || 'Awaiting first fetch...') + ageTag(nsd.generatedAt);
+      if (newsLabel) newsLabel.innerHTML = _ajEsc(nsd.label || 'Awaiting first fetch...') + ageTag(nsd.generatedAt);   // 19 Dec: label carries model text built from external headlines -> escape
       if (newsWrap) {
         newsWrap.style.borderColor = nsd.volatilityFlag ? 'var(--red)'
                                    : nsd.sentimentLabel === 'Bullish' ? 'var(--green)'

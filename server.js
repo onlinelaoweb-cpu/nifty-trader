@@ -281,15 +281,26 @@ function _tokEq(a, b) {
     const x = Buffer.from(String(a == null ? '' : a)), y = Buffer.from(String(b == null ? '' : b));
     return x.length === y.length && require('crypto').timingSafeEqual(x, y);
 }
+// 19 Dec — text that comes from outside (headlines -> model reply) is kept free of HTML angle brackets before it reaches any page/message.
+const _plainText = (x) => String(x == null ? '' : x).replace(/[<>]/g, '').slice(0, 400);
 const _cookieRescueLogged = new Map();   // ip -> last log ts (so a 5-second reconnect loop does not spam the log)
+// 19 Dec — failed-login lockout (see src/utils/authLockout.js): 30 WRONG tokens from one IP in 10 min -> that IP gets 429 for 15 min.
+const _authLock = require('./src/utils/authLockout').createLockout();
+if (process.env.APP_TOKEN && String(process.env.APP_TOKEN).length < 20) console.warn(`[Auth] ⚠ APP_TOKEN is only ${String(process.env.APP_TOKEN).length} characters — use 24+ random characters (Railway > Variables > APP_TOKEN), then log in again.`);
 app.use('/api', (req, res, next) => {
     if (req.path === '/health') return next();
     const secret = process.env.APP_TOKEN;
     if (!secret) return next();
+    const _lockLeft = _authLock.lockedMs(req.ip);
+    if (_lockLeft > 0) {
+        res.set('Retry-After', String(Math.ceil(_lockLeft / 1000)));
+        return res.status(429).json({ success: false, msg: `Bahut galat password try hue — ${Math.ceil(_lockLeft / 60000)} min baad dobara try karo.` });
+    }
     const rawKey = Array.isArray(req.query.key) ? req.query.key[req.query.key.length - 1] : req.query.key;
     const key = rawKey == null ? '' : String(rawKey).trim();
     const provided = req.headers['x-app-token'] || key;
     if (_tokEq(provided, secret)) {
+        _authLock.ok(req.ip);
         // authenticated by header/key -> make sure this browser holds the stream cookie (set once, 30 days)
         if (req.method === 'GET' && req.path !== '/stream' && !_hasStreamCookie(req, secret)) {
             const https = req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https');
@@ -305,6 +316,7 @@ app.use('/api', (req, res, next) => {
         }
         return next();
     }
+    if (provided && _authLock.fail(req.ip)) console.warn(`[Auth] 🔒 LOCKOUT: ${req.ip} sent too many wrong tokens — blocked for 15 min`);
     console.warn(`[Auth] Blocked unauthorized ${req.method} to ${req.path} from ${req.ip} | key:${key ? 'WRONG(len ' + key.length + ' vs ' + secret.length + ')' : 'missing'} header:${req.headers['x-app-token'] ? (req.headers['x-app-token'] === secret ? 'ok' : 'WRONG') : 'missing'} cookie:${_hasStreamCookie(req, secret) ? 'ok' : 'none'} | ${String(req.headers['user-agent'] || '?').slice(0, 90)}`);
     return res.status(401).json({ success: false, msg: 'Unauthorized — set X-App-Token header or ?key= param' });
 });
@@ -1454,11 +1466,11 @@ Reply ONLY in this exact JSON format (no extra text, no markdown):
         const okResult = {
             available: true,
             score: parsed.score,
-            sentimentLabel: parsed.label,
-            reason: parsed.reason,
+            sentimentLabel: _plainText(parsed.label),
+            reason: _plainText(parsed.reason),
             volatilityFlag: !!parsed.volatilityFlag,
             headlineCount: headlines.length,
-            label: `📰 News: ${parsed.label} (${parsed.score > 0 ? '+' : ''}${parsed.score}) — ${parsed.reason}` + (newsAgeH != null && newsAgeH >= 6 ? ` · ⚠ khabar ~${Math.round(newsAgeH)}h purani (free news plan late deta hai)` : '') + (newsAgeH != null && newsAgeH >= NEWS_MAX_AGE_H ? ' · gate/score mein ignore' : ''),
+            label: `📰 News: ${_plainText(parsed.label)} (${parsed.score > 0 ? '+' : ''}${parsed.score}) — ${_plainText(parsed.reason)}` + (newsAgeH != null && newsAgeH >= 6 ? ` · ⚠ khabar ~${Math.round(newsAgeH)}h purani (free news plan late deta hai)` : '') + (newsAgeH != null && newsAgeH >= NEWS_MAX_AGE_H ? ' · gate/score mein ignore' : ''),
             newestHeadlineAgeHours: newsAgeH != null ? Math.round(newsAgeH * 10) / 10 : null,
             generatedAt: new Date().toISOString(),
         };

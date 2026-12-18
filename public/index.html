@@ -1814,7 +1814,7 @@ function renderCrudeLiveUI(d) {
   const reasonsEl = document.getElementById('crude-reasons');
   if (reasonsEl) {
     const reasons = sig.reasons || [];
-    reasonsEl.innerHTML = reasons.length ? reasons.map(r => `<div>• ${r}</div>`).join('') : '<div style="color:var(--dim);">No reasons yet — waiting for enough candles.</div>';
+    reasonsEl.innerHTML = reasons.length ? reasons.map(r => `<div>• ${_ajEsc(r)}</div>`).join('') : '<div style="color:var(--dim);">No reasons yet — waiting for enough candles.</div>';
   }
   fetchCrudeSigStats();
   try { if (window.CommodityPulse) window.CommodityPulse.render('crude', d); } catch (e) { console.warn('[CrudePulse]', e.message); }
@@ -1934,7 +1934,7 @@ function renderBitcoinLiveUI(d) {
   const reasonsEl = document.getElementById('bitcoin-reasons');
   if (reasonsEl) {
     const reasons = sig.reasons || [];
-    reasonsEl.innerHTML = reasons.length ? reasons.map(r => `<div>• ${r}</div>`).join('') : '<div style="color:var(--dim);">No reasons yet — waiting for enough candles.</div>';
+    reasonsEl.innerHTML = reasons.length ? reasons.map(r => `<div>• ${_ajEsc(r)}</div>`).join('') : '<div style="color:var(--dim);">No reasons yet — waiting for enough candles.</div>';
   }
   try { if (window.CommodityPulse) window.CommodityPulse.render('bitcoin', d); } catch (e) { console.warn('[BitcoinPulse]', e.message); }
 }
