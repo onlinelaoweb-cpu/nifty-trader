@@ -155,6 +155,56 @@
     return card('📚 Poori history — Aug 2024 se aaj tak', b);
   }
 
+
+  // 19 Dec — drawdown, win/loss size, streaks and "the day after" (display only; pure maths lives in my-trade-stats.js).
+  function insightCards(days, lb) {
+    var S = window.MyTradeStats, A = S && S.analyze(days);
+    if (!A) return '';
+    var dmy = function (d) { return d ? d.slice(8) + '/' + d.slice(5, 7) : 'shuru'; };
+    var tl = function (t, v, c, sub) { return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:8px;text-align:center"><div style="font-size:10px;color:' + DIM + '">' + esc(t) + '</div><div style="font-size:13px;font-weight:700;color:' + (c || 'var(--bright)') + '">' + esc(v) + '</div>' + (sub ? '<div style="font-size:10px;color:' + DIM + '">' + esc(sub) + '</div>' : '') + '</div>'; };
+    var grid = function (a) { return '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px">' + a.join('') + '</div>'; };
+    var note = function (t) { return '<div style="font-size:11px;color:' + DIM + ';line-height:1.5;margin-top:8px">' + t + '</div>'; };
+    var out = '';
+    // 1) drawdown
+    var m = A.maxDD, lu = A.longestUnderwater, cur = A.current;
+    out += card('🧊 Peak se kitna neeche (drawdown)',
+      grid([
+        tl('Sabse bada drawdown', inr(m.value), m.value < 0 ? R : G, m.value < 0 ? dmy(m.peakDate) + ' → ' + dmy(m.troughDate) : ''),
+        tl('Abhi peak se', cur.atPeak ? 'Peak par' : inr(cur.dd), cur.atPeak ? G : R, cur.atPeak ? '' : cur.sincePeakDays + ' trading din se'),
+        tl('Sabse bada drawdown wapas bhara?', m.value === 0 ? '—' : m.recoverDate ? 'Haan, ' + m.days + ' din mein' : 'Nahi abhi tak', m.recoverDate ? G : '#ffbb00', m.recoverDate ? dmy(m.recoverDate) + ' ko' : m.value ? m.days + ' din se' : ''),
+        tl('Sabse lamba neeche rehne ka daur', lu.days + ' trading din', 'var(--bright)', lu.recovered ? 'wapas bhar gaya' : 'abhi bhi chal raha')
+      ]) +
+      dayBars(A.series.map(function (x) { return x[1]; }), lb, 360, 110) +
+      note('Har bar = us din ka cumulative P&L, apne ab tak ke peak se kitna neeche. Jitna lamba laal daur, utna der se recover. Peak = is period ki shuruaat se ab tak ka sabse upar ka cumulative.'));
+    // 2) win vs loss size
+    var z = A.size;
+    if (z.avgWin !== null && z.avgLoss !== null) {
+      out += card('⚖️ Jeet vs haar ka size', grid([
+          tl('Jeetne wale din', z.winPct + '%', G, z.wins + ' / ' + z.n + ' din'),
+          tl('Break-even ke liye chahiye', z.breakEvenWinPct + '%', z.above ? G : R, z.above ? 'abhi us se upar' : 'abhi us se neeche'),
+          tl('Avg jeet ka din', inr(z.avgWin), G),
+          tl('Avg haar ka din', inr(-z.avgLoss), R, 'haar jeet se ' + (z.avgLoss / z.avgWin).toFixed(1) + 'x badi')
+        ]) +
+        '<div style="font-size:12.5px;line-height:1.6;color:var(--text)">' + (z.above
+          ? 'Itne size (jeet ' + inr(z.avgWin) + ', haar ' + inr(-z.avgLoss) + ') par break-even ke liye ' + z.breakEvenWinPct + '% din jeetne chahiye; aap ' + z.winPct + '% jeet rahe ho, yani abhi us se upar.'
+          : 'Itne size par break-even ke liye ' + z.breakEvenWinPct + '% din jeetne chahiye; aap ' + z.winPct + '% jeet rahe ho, yani abhi us se neeche.') +
+        ' Ek din ka average: ' + inr(z.expectancy) + '.</div>' +
+        note('Break-even % = avg haar ÷ (avg jeet + avg haar). Jab haar jeet se badi ho to bahut zyada din jeetne padte hain. Sirf is period ke din-ba-din net par; process dekhne ke liye, advice nahi.'));
+    }
+    // 3) streaks and the day after
+    var st = A.streaks, af = A.after;
+    var row = function (t, r) { return r && r.n ? '<tr style="border-top:1px solid rgba(255,255,255,.06)"><td style="padding:5px 0">' + esc(t) + (r.thin ? ' <span title="8 se kam din: natija bharose layak nahi">⚠</span>' : '') + '</td><td style="text-align:right">' + r.n + '</td><td style="text-align:right">' + r.winPct + '%</td><td style="text-align:right;color:' + (r.avg >= 0 ? G : R) + '">' + inr(r.avg) + '</td></tr>' : ''; };
+    out += card('🔁 Streak aur agle din ka haal', grid([
+        tl('Sabse lambi jeet ki streak', st.longestWin + ' din', G),
+        tl('Sabse lambi haar ki streak', st.longestLoss + ' din', R),
+        tl('Abhi', st.current.type === 'flat' ? 'Flat din' : st.current.len + ' din ' + st.current.type, st.current.type === 'jeet' ? G : st.current.type === 'haar' ? R : 'var(--bright)')
+      ].concat([''])) +
+      '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="color:' + DIM + '"><td>Agla trading din</td><td style="text-align:right">din</td><td style="text-align:right">jeet</td><td style="text-align:right">avg</td></tr>' +
+      row('Jeet ke baad', af.win) + row('Haar ke baad', af.loss) + (af.bigWin ? row('Badi jeet (≥ ' + inr(af.bigWin.threshold) + ') ke baad', af.bigWin) : '') + '</table>' +
+      note('"Badi jeet" = jeetne wale dinon mein upar ka chauthai hissa, tabhi dikhti hai jab kam se kam 4 aise din hon. ⚠ = 8 se kam din, ise sirf ishara maano. Agar badi jeet ke baad ka din aksar laal ho to wahi overconfidence ka dhyan rakhne wala pal hai.'));
+    return out;
+  }
+
   function card(title, body, sub) {
     return '<div data-mtc="' + esc(String(title).replace(/<[^>]*>/g, '')) + '" style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;margin:0 0 12px;">' +
       '<div style="font-weight:700;color:var(--bright);font-size:13px;letter-spacing:.4px;margin-bottom:' + (sub ? 2 : 8) + 'px">' + title + '</div>' +
@@ -261,6 +311,7 @@
       seg('from', [['2026-07-01', '28 Jul se'], ['2026-10-10', '10 Oct se']], from) + lineChart(cv, lb, 360, 190, days.map(function (x) { return x[1]; })) +
       '<div style="font-size:12px;color:' + DIM + ';margin-top:6px">' + days.length + ' din · ' + win + ' jeet / ' + (days.length - win) + ' haar · poora period (28 Jul se): ' + inr(tot) + '</div>');
     h += card('📊 Din ka net P&L', dayBars(days.map(function (x) { return x[1]; }), lb, 360, 130));
+    try { h += insightCards(days, lb); } catch (e) { try { console.warn('[MyTrade] insight cards', e && e.message); } catch (_) { } }
     var run = 0;
     var rows = days.map(function (x) { run += x[1]; return [x[0], x[1], run]; }).reverse();
     h += card('🧾 Din-ba-din P&L (naya upar)', '<div style="max-height:320px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">' +
