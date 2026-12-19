@@ -1,0 +1,101 @@
+/* ════════════════════════════════════════════════════════════════════════════════
+   PREMIUM THEME — "Obsidian & Gold"  (19 Dec 2026)
+   Loaded AFTER main.css. Paint only: colours, borders, shadows, radii. No layout, no logic, no data.
+   Roll back = delete the <link href="/css/premium.css"> line in index.html (nothing else depends on this file).
+   The Day theme (html.vn-day) keeps its own colours: every rule below that is not a variable is scoped with html:not(.vn-day).
+   ════════════════════════════════════════════════════════════════════════════════ */
+:root{
+  --bg0:#050609;--bg1:#0a0c11;--bg2:#10131a;--bg3:#171b24;
+  --border:rgba(255,255,255,0.085);
+  --green:#3ddc97;--red:#ff5d6c;--amber:#e8b04a;--blue:#6aa9ff;--purple:#a99cff;
+  --accent:#d6b36a;                       /* champagne gold */
+  --gold:#d6b36a;--gold-soft:rgba(214,179,106,0.14);--gold-line:rgba(214,179,106,0.28);
+  --dim:#8b93a5;--text:#d8dde8;--bright:#fbfcfe;
+  --card-end:#0c0f15;
+  --card-radius:14px;
+  --card-shadow:0 1px 0 rgba(255,255,255,0.05) inset,0 10px 30px -12px rgba(0,0,0,0.85);
+  --glow-green:0 0 18px rgba(61,220,151,0.16);--glow-red:0 0 18px rgba(255,93,108,0.16);--glow-amber:0 0 18px rgba(232,176,74,0.14);
+  --elev1:0 1px 0 rgba(255,255,255,0.045) inset,0 6px 18px -8px rgba(0,0,0,0.8);
+  --elev2:0 1px 0 rgba(255,255,255,0.055) inset,0 12px 32px -14px rgba(0,0,0,0.9);
+  --elev3:0 1px 0 rgba(255,255,255,0.07) inset,0 18px 44px -16px rgba(0,0,0,0.95);
+}
+
+/* ── Canvas: deep graphite with a faint gold light from the top ── */
+html:not(.vn-day) body{
+  background:
+    radial-gradient(900px 380px at 50% -140px, rgba(214,179,106,0.075), transparent 70%),
+    radial-gradient(700px 420px at 105% 105%, rgba(61,220,151,0.035), transparent 60%),
+    linear-gradient(180deg,#07080c 0%,#050609 100%) !important;
+}
+
+/* ── Header: smoked glass, gold hairline ── */
+html:not(.vn-day) .header{
+  background:linear-gradient(180deg,rgba(16,19,26,0.97) 0%,rgba(10,12,17,0.97) 100%) !important;
+  border-bottom:1px solid var(--gold-line) !important;
+  box-shadow:0 12px 30px -18px rgba(0,0,0,0.95) !important;
+  backdrop-filter:blur(14px);
+}
+html:not(.vn-day) .logo{
+  background:linear-gradient(100deg,#f3dfae 0%,#d6b36a 45%,#b98f3e 100%);-webkit-background-clip:text;background-clip:text;
+  color:transparent;-webkit-text-fill-color:transparent;text-shadow:none;letter-spacing:3px;
+}
+html:not(.vn-day) .logo-dot{box-shadow:0 0 8px var(--green);}
+html:not(.vn-day) .icon-btn{background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:10px;}
+html:not(.vn-day) .icon-btn.active{border-color:var(--gold-line);color:var(--gold);background:var(--gold-soft);}
+html:not(.vn-day) .hbadge{background-color:rgba(255,255,255,0.035);backdrop-filter:blur(6px);letter-spacing:0.6px;}
+
+/* ── Price block ── */
+html:not(.vn-day) .price-section{
+  background:linear-gradient(160deg,#10131a 0%,#0b0e14 62%,#090b10 100%);
+  border-bottom:1px solid var(--border);
+}
+html:not(.vn-day) .price-section::before{background:radial-gradient(ellipse at 50% 0%,rgba(214,179,106,0.07) 0%,transparent 70%);}
+html:not(.vn-day) .price-value{text-shadow:none;filter:none;letter-spacing:0.5px;}
+
+/* ── Cards: layered obsidian, hairline edge, soft lift ── */
+html:not(.vn-day) .ind-card,html:not(.vn-day) .pv-card,html:not(.vn-day) .sr-card,html:not(.vn-day) .checklist-card,
+html:not(.vn-day) .mtf-header,html:not(.vn-day) .strike-banner{
+  background:linear-gradient(180deg,rgba(23,27,36,0.92),rgba(14,17,23,0.92));
+  border:1px solid var(--border);border-radius:var(--card-radius);box-shadow:var(--elev2);
+}
+html:not(.vn-day) .signal-card{border-width:1.5px;border-radius:16px;box-shadow:var(--elev3) !important;}
+html:not(.vn-day) .signal-badge{text-shadow:0 0 14px currentColor;letter-spacing:2.5px;}
+html:not(.vn-day) .ind-val,html:not(.vn-day) .ind-value{text-shadow:none;}
+html:not(.vn-day) .section-title,html:not(.vn-day) .panel-title,html:not(.vn-day) .sec-label{text-shadow:none;}
+html:not(.vn-day) .sec-label{color:#9aa2b4;letter-spacing:3.5px;}
+html:not(.vn-day) .sec-label::after{background:linear-gradient(90deg,var(--gold-line),transparent);}
+
+/* ── Banners / pills ── */
+html:not(.vn-day) .install-banner{background:rgba(214,179,106,0.07);border:1px solid var(--gold-line);border-radius:12px;}
+html:not(.vn-day) .mkt-closed-banner{background:rgba(232,176,74,0.05);border:1px solid rgba(232,176,74,0.22);border-radius:12px;}
+html:not(.vn-day) .mkt-closed-banner.weekend{background:rgba(169,156,255,0.05);border-color:rgba(169,156,255,0.22);}
+html:not(.vn-day) .tg-btn{background:var(--gold-soft);border:1px solid var(--gold-line);color:var(--gold);border-radius:10px;}
+
+/* ── Bottom bar ── */
+html:not(.vn-day) .bottom-tabs{background:rgba(10,12,17,0.94);border-top:1px solid var(--gold-line);box-shadow:0 -14px 30px -18px rgba(0,0,0,0.9);backdrop-filter:blur(16px);}
+html:not(.vn-day) .btab.active{color:var(--gold);}
+
+/* ── Splash and login ── */
+html:not(.vn-day) #vn-splash,html:not(.vn-day) #vn-login{background:radial-gradient(600px 360px at 50% 30%,rgba(214,179,106,0.09),transparent 70%),#050609;}
+html:not(.vn-day) #vn-splash .splash-icon{filter:drop-shadow(0 0 14px rgba(214,179,106,0.55));}
+html:not(.vn-day) #vn-splash .splash-icon polygon,html:not(.vn-day) #vn-login .login-logo polygon{fill:#d6b36a;}
+html:not(.vn-day) #vn-splash .splash-brand,html:not(.vn-day) #vn-login .login-title{color:#e9cf93;text-shadow:0 0 18px rgba(214,179,106,0.35);}
+html:not(.vn-day) #vn-splash .splash-dot{background:var(--gold);}
+html:not(.vn-day) #vn-login .login-logo{filter:drop-shadow(0 0 12px rgba(214,179,106,0.5));}
+html:not(.vn-day) #vn-login .login-sub{color:rgba(214,179,106,0.55);}
+html:not(.vn-day) #vn-login .login-input{background:rgba(255,255,255,0.04);border:1px solid var(--gold-line);border-radius:12px;}
+html:not(.vn-day) #vn-login .login-input:focus{border-color:rgba(214,179,106,0.6);box-shadow:0 0 0 3px rgba(214,179,106,0.1);}
+html:not(.vn-day) #vn-login .login-eye{color:rgba(214,179,106,0.55);}
+html:not(.vn-day) #vn-login .login-btn{background:linear-gradient(135deg,rgba(214,179,106,0.24),rgba(214,179,106,0.1));border:1px solid rgba(214,179,106,0.45);color:#f0dba8;border-radius:12px;}
+html:not(.vn-day) #vn-login .login-btn:hover{background:rgba(214,179,106,0.28);box-shadow:0 0 18px rgba(214,179,106,0.18);}
+
+/* ── Scrollbars ── */
+html:not(.vn-day) ::-webkit-scrollbar{width:6px;height:6px}
+html:not(.vn-day) ::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.14);border-radius:6px}
+
+html:not(.vn-day) .checklist-header{background:rgba(23,27,36,0.92);}
+
+html:not(.vn-day) .install-btn{background:linear-gradient(135deg,#e9cf93,#c49a45) !important;color:#14110a !important;border:none;border-radius:10px;box-shadow:0 6px 16px -8px rgba(214,179,106,0.7);}
+html:not(.vn-day) .btab.active{background:var(--gold-soft);box-shadow:none;}
+html:not(.vn-day) .btab.active .bi{text-shadow:none;filter:none;}
+html:not(.vn-day) .j-stab.active{background:var(--gold-soft);border-color:var(--gold-line);color:var(--gold);box-shadow:none;}
