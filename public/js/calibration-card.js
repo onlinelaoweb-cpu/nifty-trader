@@ -16,13 +16,26 @@
           '</td><td>' + (r.winLo === null ? '--' : esc(r.winLo + '–' + r.winHi + '%')) + '</td><td>' + esc(pct(r.slPct)) + '</td><td class="' + (r.avgResultPct > 0 ? 'up' : r.avgResultPct < 0 ? 'dn' : '') + '">' + esc(sg(r.avgResultPct)) + '</td></tr>';
       }).join('') + '</table></div>';
   }
+
+  function kindsTable(k) {
+    if (!k || !k.n) return '';
+    return '<div class="cal-t"><div class="cal-th">Direction sahi, premium kyun nahi? Har trade ka haal (' + esc(k.n) + ' trades)</div><table class="cal-tb"><tr><th></th><th>trades</th><th>hissa</th><th>avg result</th></tr>' +
+      (k.kinds || []).map(function (r) { return '<tr><td>' + esc(r.key) + '</td><td>' + esc(r.n) + '</td><td>' + esc(pct(r.share)) + '</td><td class="' + (r.avgResultPct > 0 ? 'up' : r.avgResultPct < 0 ? 'dn' : '') + '">' + esc(sg(r.avgResultPct)) + '</td></tr>'; }).join('') + '</table>' +
+      '<div class="cal-n">Trade ke dauran premium ka average sabse acha ' + esc(sg(k.avgBestPct)) + ' aur sabse bura ' + esc(sg(k.avgWorstPct)) + ' tak gaya. Jitni badi "Faayda dikha par wapas gaya" wali line, utna exit/theta ka masla; jitni badi "Seedha ulta" wali, utna entry/direction ka masla.</div></div>';
+  }
+  function bets(i) {
+    if (!i || !i.trades) return '';
+    var a = i.stats || {}, b = i.byTrades || {};
+    return '<div class="cal-n">🔁 ' + esc(i.trades) + ' trades mein se asli alag bets ~' + esc(i.bets) + ' (same din, side, strike, 90 min ke andar dobara = ek hi bet, pehli ginti). Sab trades ka win ' + esc(pct(b.winPct)) + ' · alag bets ka win ' + esc(pct(a.winPct)) + ' (range ' + (a.winLo === null || a.winLo === undefined ? '--' : esc(a.winLo + '–' + a.winHi + '%')) + '). Sach ka sample ' + esc(i.bets) + ' hai, ' + esc(i.trades) + ' nahi.</div>';
+  }
   function html(d, days) {
     if (!d || d.success === false) return '<div class="cal-n">Report nahi aayi' + (d && d.error ? ': ' + esc(d.error) : '') + '.</div>';
     if (!d.total) return '<div class="cal-n">Is period mein band hui Main-engine trades nahi mili.</div>';
     var o = d.overall || {};
     var head = '<div class="cal-v ' + esc(d.verdict && d.verdict.code) + '">' + esc(d.verdict && d.verdict.text) + '</div>' +
       '<div class="cal-n">' + esc(d.total) + ' band trades · inme se ' + esc(d.confMatched) + ' ka confidence mila · overall win ' + esc(pct(o.winPct)) + ' (range ' + (o.winLo === null ? '--' : esc(o.winLo + '–' + o.winHi + '%')) + ') · avg result ' + esc(sg(o.avgResultPct)) + '</div>';
-    return head + table('Confidence ke hisaab se', d.byConfidence) + table('Time slot (IST)', d.byTime) + table('Entry window (app ka label)', d.byWindow) + table('Dynamic Levels zone', d.byZone) + table('VIX', d.byVix) +
+    var dg = d.diagnosis || {};
+    return head + bets(d.independent) + table('Confidence ke hisaab se', d.byConfidence) + table('Time slot (IST)', d.byTime) + table('Entry window (app ka label)', d.byWindow) + table('Dynamic Levels zone', d.byZone) + table('VIX', d.byVix) + kindsTable(dg.kinds) + table('Expiry se kitne din pehle (approx, holiday ignore)', dg.byDte) + table('Usi din band ya raat ko carry', dg.byCarry) + table('Strike spot se kitna door', dg.byStrike) +
       '<div class="cal-n">Win = target hit ya +30% tak pahunchi. ⚠ = 20 se kam trades. Sirf dekhne ke liye: koi rule, gate ya signal isse nahi badalta. Natija dekh ke rules badalna overfitting hai, pehle zyada data jama karo.</div>';
   }
 

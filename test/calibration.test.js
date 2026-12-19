@@ -48,4 +48,36 @@ assert.deepStrictEqual(a.byWindow.map((b) => [b.key, b.n]), [['Safe Entry (10:00
 
 // empty / junk input never throws
 [null, undefined, [], [null, {}], 'x'].forEach((x) => { const q = C.aggregate(x); assert.strictEqual(q.total, 0); assert.strictEqual(q.verdict.code, 'few'); });
+
+// ── independent bets / diagnosis (19 Dec, round 2) ──
+{
+  const b = (o) => Object.assign({ id: 1, ts: '2026-12-14T04:30:00Z', trade_date: '2026-12-14', closed_at: '2026-12-14T06:00:00Z', signal: 'BUY CALL', strike: 25750, target_hit: false, sl_hit: false, partial_win: false, entry: 100, exit_premium: 90, max_gain_pct: 5, max_adverse_pct: -12, spot: 25720 }, o);
+  const rows = [b({ id: 1 }), b({ id: 2, ts: '2026-12-14T05:00:00Z', target_hit: true }), b({ id: 3, ts: '2026-12-14T08:00:00Z' }), b({ id: 4, strike: 25800, sl_hit: true, max_gain_pct: 2 }), b({ id: 5, ts: '2026-12-16T04:30:00Z', trade_date: '2026-12-16', closed_at: '2026-12-17T04:00:00Z', max_gain_pct: 20, spot: 25400 })];
+  const r = C.independentBets(rows);
+  assert.strictEqual(r.length, 4);                                        // id1+id2 are one bet (30 min apart); id3 is 3 h later = new bet
+  assert.ok(r.some((x) => x.id === 1) && !r.some((x) => x.id === 2));    // the FIRST trade of a cluster stands for it
+  const a = C.aggregate(rows);
+  assert.strictEqual(a.independent.trades, 5); assert.strictEqual(a.independent.bets, 4);
+  assert.strictEqual(a.independent.byTrades.wins, 1); assert.strictEqual(a.independent.stats.wins, 0);   // the winning duplicate no longer inflates win%
+  const kinds = Object.fromEntries(a.diagnosis.kinds.kinds.map((k) => [k.key, k.n]));
+  assert.strictEqual(kinds['Seedha ulta: SL, kabhi +10% bhi nahi gaya'], 1);
+  assert.strictEqual(kinds['Faayda dikha (+15% se upar) par wapas gaya / kam mila'], 1);
+  assert.strictEqual(kinds['Jeet (target ya +30% tak gaya)'], 1);
+  assert.strictEqual(C.dteBucket(b({})), 'Expiry din ya ek din pehle (0-1)');                              // Monday: expiry is Tuesday
+  assert.strictEqual(C.dteBucket(b({ trade_date: '2026-12-18' })), 'Expiry se 4-6 din pehle');           // Friday
+  assert.strictEqual(C.dteBucket(b({ trade_date: '2026-12-16' })), 'Expiry se 4-6 din pehle');           // Wednesday: 6 days
+  assert.strictEqual(C.carryBucket(b({ trade_date: '2026-12-16', closed_at: '2026-12-17T04:00:00Z' })), 'Raat ko carry hui (agle din band)');
+  assert.strictEqual(C.carryBucket(b({})), 'Usi din band hui'); assert.strictEqual(C.carryBucket(b({ closed_at: null })), null);
+  assert.strictEqual(C.strikeBucket(b({ strike: 25750, spot: 25720 })), 'ATM (±50 pts)');
+  assert.strictEqual(C.strikeBucket(b({ strike: 25900, spot: 25720 })), 'OTM 150+ pts');
+  assert.strictEqual(C.strikeBucket(b({ signal: 'BUY PUT', strike: 25600, spot: 25720 })), 'OTM 50-150 pts');   // PUT: strike below spot is OTM
+  assert.strictEqual(C.strikeBucket(b({ signal: 'BUY PUT', strike: 25900, spot: 25720 })), 'ITM (spot ke andar)');
+  assert.strictEqual(C.strikeBucket(b({ spot: null })), null);
+  assert.strictEqual(C.outcomeKind(b({ max_gain_pct: null })), null);                                       // unknown stays unknown, never guessed
+  // node-postgres returns a DATE column as a JS Date at local midnight: must give the same answers as the string form
+  assert.strictEqual(C.carryBucket(b({ trade_date: new Date(2026, 11, 17), closed_at: '2026-12-17T10:00:00Z' })), 'Usi din band hui');
+  assert.strictEqual(C.dteBucket(b({ trade_date: new Date(2026, 11, 14) })), 'Expiry din ya ek din pehle (0-1)');
+  const e = C.aggregate([]); assert.strictEqual(e.independent.bets, 0); assert.deepStrictEqual(e.diagnosis.kinds.kinds, []);
+}
+
 console.log('calibration: ok');

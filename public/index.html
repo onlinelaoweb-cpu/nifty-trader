@@ -2399,7 +2399,7 @@ async function fetchSignalAccuracy() {
         const mutedTag = row.muted ? ' <span style="font-size:9px;color:var(--red);border:1px solid var(--red);border-radius:4px;padding:0 4px;margin-left:4px;">🔇 MUTED</span>' : '';
         // 19 Dec — mute is decided on the all-time Trade-Coach avg, not on the period shown above; say so (display only).
         const muteLine = row.mute_avg != null && Number(row.mute_n) > 0
-          ? `<div style="font-size:10px;color:var(--dim);margin-top:3px;" title="Auto-mute poori history ke Trade-Coach avg se tay hota hai (n ≥ 30 aur avg < 0). Muted hone ke baad avg +2% se upar aane par hi unmute hota hai. Upar ka period alag ho sakta hai.">🔇 Mute ka hisaab (poori history): avg ${Number(row.mute_avg) > 0 ? '+' : ''}${row.mute_avg}% · n=${row.mute_n}${row.muted ? ' · unmute: avg +2% se upar' : ''}</div>`
+          ? `<div style="font-size:10px;color:var(--dim);margin-top:3px;" title="Auto-mute poori history ke Trade-Coach avg se tay hota hai (n ≥ 30 aur avg < 0). Muted hone ke baad avg +2% se upar aane par hi unmute hota hai. Upar ka period alag ho sakta hai.">🔇 Mute ka hisaab (poori history): avg ${Number(row.mute_avg) > 0 ? '+' : ''}${row.mute_avg}% · n=${row.mute_n}${row.muted ? ' · unmute: avg +2% se upar chahiye' + (Number(row.mute_avg) < 2 ? ' (abhi ' + (2 - Number(row.mute_avg)).toFixed(1) + ' pts door)' : '') + (Number(row.mute_avg) > 0 ? ' · avg mein brokerage/slippage nahi, isliye +2 ka margin rakha hai' : '') : ''}</div>`
           : '';
         html += `
           <div style="background:rgba(255,255,255,0.03);border-radius:8px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;">

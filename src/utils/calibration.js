@@ -81,6 +81,83 @@ function confidenceVerdict(buckets) {
     return { code: 'flat', text: `Confidence se win rate nahi badal raha (${lo.key}: ${lo.winPct}%, ${hi.key}: ${hi.winPct}%). Matlab number abhi trade chunne mein madad nahi karta.` };
 }
 
+
+// ── 19 Dec (2nd round) — "same bet counted many times" and "direction right, premium not" diagnosis (READ-ONLY) ──
+const BET_GAP_MIN = 90;
+// signal_performance.trade_date is a SQL DATE: node-postgres hands it over as a JS Date at LOCAL midnight (or a string in tests)
+const dateStr = (v) => {
+    if (v instanceof Date) return isFinite(v.getTime()) ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : null;
+    return v ? String(v).slice(0, 10) : null;
+};
+const istDay = (ts) => { const ms = ts instanceof Date ? ts.getTime() : Date.parse(ts); return isFinite(ms) ? new Date(ms + 5.5 * 3600 * 1000).toISOString().slice(0, 10) : null; };
+
+// One bet = same IST day + same side + same strike, fired again within BET_GAP_MIN of the previous one.
+// The FIRST trade of each cluster stands for the bet (that is the one a person could actually have taken).
+function independentBets(rows) {
+    const by = new Map();
+    for (const r of rows) {
+        const strike = num(r.strike), day = istDay(r.ts);
+        const k = day && strike !== null && strike > 0 ? `${day}|${r.signal}|${strike}` : `solo|${r.id !== undefined ? r.id : r.ts}|${r.signal}`;
+        if (!by.has(k)) by.set(k, []);
+        by.get(k).push(r);
+    }
+    const reps = [];
+    for (const list of by.values()) {
+        list.sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+        let last = null;
+        for (const r of list) {
+            const t = Date.parse(r.ts);
+            if (last === null || !(t - last <= BET_GAP_MIN * 60000)) reps.push(r);
+            last = t;
+        }
+    }
+    return reps;
+}
+
+// Why did a non-winning trade not pay? Uses the best/worst premium the trade ever reached (max_gain_pct / max_adverse_pct).
+function outcomeKind(r) {
+    if (isWin(r)) return 'Jeet (target ya +30% tak gaya)';
+    const mfe = num(r.max_gain_pct), res = resultPct(r);
+    if (mfe === null) return null;
+    if (r.sl_hit === true) return mfe >= 10 ? 'Pehle thoda chala (+10% se upar), phir SL' : 'Seedha ulta: SL, kabhi +10% bhi nahi gaya';
+    if (mfe >= 15) return 'Faayda dikha (+15% se upar) par wapas gaya / kam mila';
+    if (res !== null && res > 3) return 'Chala nahi zyada, chhota plus';
+    return 'Chala hi nahi: time-out (theta khaa gaya)';
+}
+const KINDS = ['Jeet (target ya +30% tak gaya)', 'Faayda dikha (+15% se upar) par wapas gaya / kam mila', 'Pehle thoda chala (+10% se upar), phir SL', 'Seedha ulta: SL, kabhi +10% bhi nahi gaya', 'Chala hi nahi: time-out (theta khaa gaya)', 'Chala nahi zyada, chhota plus'];
+
+function kindStats(rows) {
+    const used = rows.filter((r) => outcomeKind(r) !== null), n = used.length;
+    const m = new Map(); used.forEach((r) => { const k = outcomeKind(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); });
+    const mfe = used.map((r) => num(r.max_gain_pct)).filter((v) => v !== null), mae = used.map((r) => num(r.max_adverse_pct)).filter((v) => v !== null);
+    const avg = (a) => (a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10 : null);
+    return {
+        n, avgBestPct: avg(mfe), avgWorstPct: avg(mae),
+        kinds: KINDS.filter((k) => m.has(k)).map((k) => { const g = m.get(k), res = g.map(resultPct).filter((v) => v !== null); return { key: k, n: g.length, share: n ? Math.round((g.length / n) * 100) : null, avgResultPct: avg(res) }; }),
+    };
+}
+
+// Weekly expiry is Tuesday; trading holidays are ignored, so this is approximate.
+function dteBucket(r) {
+    const d = dateStr(r.trade_date) || istDay(r.ts); if (!d) return null;
+    const dow = new Date(d + 'T00:00:00Z').getUTCDay(), dte = (2 - dow + 7) % 7;
+    return dte <= 1 ? 'Expiry din ya ek din pehle (0-1)' : dte <= 3 ? 'Expiry se 2-3 din pehle' : 'Expiry se 4-6 din pehle';
+}
+const DTE_ORDER = ['Expiry din ya ek din pehle (0-1)', 'Expiry se 2-3 din pehle', 'Expiry se 4-6 din pehle'];
+function carryBucket(r) {
+    const a = dateStr(r.trade_date) || istDay(r.ts), b = r.closed_at ? istDay(r.closed_at) : null;
+    if (!a || !b) return null;
+    return a === b ? 'Usi din band hui' : 'Raat ko carry hui (agle din band)';
+}
+// Strike distance from spot at fire time: positive = out of the money
+function strikeBucket(r) {
+    const strike = num(r.strike), spot = num(r.spot), isCall = /CALL/i.test(String(r.signal || '')) || r.option_type === 'CE';
+    if (strike === null || spot === null || spot <= 0) return null;
+    const dist = isCall ? strike - spot : spot - strike;
+    return dist < -50 ? 'ITM (spot ke andar)' : dist <= 50 ? 'ATM (±50 pts)' : dist <= 150 ? 'OTM 50-150 pts' : 'OTM 150+ pts';
+}
+const STRIKE_ORDER = ['ITM (spot ke andar)', 'ATM (±50 pts)', 'OTM 50-150 pts', 'OTM 150+ pts'];
+
 function aggregate(rows) {
     rows = Array.isArray(rows) ? rows.filter((r) => r && r.ts) : [];
     const withConf = rows.filter((r) => confBucket(r.confidence) !== null);
@@ -92,6 +169,13 @@ function aggregate(rows) {
         byConfidence,
         byTime: group(rows, (r) => timeSlot(r.ts), SLOTS.map((s) => s[0]).concat(['baaki time'])),
         byWindow: group(rows, (r) => (r.entry_window ? String(r.entry_window) : null)),
+        independent: (() => { const reps = independentBets(rows); return { trades: rows.length, bets: reps.length, stats: stats(reps), byTrades: stats(rows) }; })(),
+        diagnosis: {
+            kinds: kindStats(rows),
+            byDte: group(rows, dteBucket, DTE_ORDER),
+            byCarry: group(rows, carryBucket, ['Usi din band hui', 'Raat ko carry hui (agle din band)']),
+            byStrike: group(rows, strikeBucket, STRIKE_ORDER),
+        },
         byZone: group(rows, (r) => (r.dyn_zone ? String(r.dyn_zone) : null)),
         byVix: group(rows, (r) => vixBucket(r.entry_vix), ['VIX <13', 'VIX 13-16', 'VIX 16-20', 'VIX 20+']),
         verdict: confidenceVerdict(byConfidence),
@@ -99,4 +183,4 @@ function aggregate(rows) {
     };
 }
 
-module.exports = { aggregate, confBucket, timeSlot, vixBucket, wilson, stats, confidenceVerdict, THIN_N };
+module.exports = { aggregate, independentBets, outcomeKind, dteBucket, carryBucket, strikeBucket, confBucket, timeSlot, vixBucket, wilson, stats, confidenceVerdict, THIN_N };

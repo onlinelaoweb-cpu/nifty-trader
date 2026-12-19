@@ -107,4 +107,23 @@ const grid = { slPct: -15, breakevenAt: 10, halfBookAt: 15, fullExitAt: 25 };
     // same source repeating is not a multi-strategy stack
     if (annotateStacking([mk('MTF', 0, 1, 'CE', 1), mk('MTF', 10, 1, 'CE', 1)]).length !== 0) throw new Error('same-source should not stack');
     console.log('stacking ok');
+}// 19 Dec — independent bets (display only)
+{
+    const { independentBets } = require('../src/utils/autoJournal');
+    const base = Date.parse('2026-12-14T05:05:00Z');
+    let id = 0;
+    const mk = (src, minOff, strike, side, rs, state = 'CLOSED') => ({ id: ++id, instrument: 'NIFTY', source: src, strike, side, fire_ts: new Date(base + minOff * 60000).toISOString(), state, realized_pct: rs === null ? null : rs / 50, realized_rs: rs });
+    // 25750CE fired by 3 strategies within 40 min (one bet, net -5814), a lone 25750CE 5 h later (+500), a 25800PE (+100)
+    const rows = [mk('A', 0, 25750, 'CE', -2000), mk('B', 20, 25750, 'CE', -1800), mk('C', 40, 25750, 'CE', -2014), mk('A', 300, 25750, 'CE', 500), mk('B', 5, 25800, 'PE', 100)];
+    let r = independentBets(rows);
+    assert.strictEqual(r.trades, 5); assert.strictEqual(r.bets, 3); assert.strictEqual(r.stackedBets, 1);
+    assert.strictEqual(r.tradeWinPct, 40);          // 2 of 5 trades are plus
+    assert.strictEqual(r.betWinPct, 66.7);          // 2 of 3 bets are plus (the stacked bet is one loss, not three)
+    // an open trade keeps its bet out of the closed count
+    r = independentBets([mk('A', 0, 25750, 'CE', null, 'OPEN'), mk('B', 10, 25750, 'CE', -100)]);
+    assert.strictEqual(r.bets, 1); assert.strictEqual(r.closedBets, 0); assert.strictEqual(r.betWinPct, null);
+    // no strike: every trade is its own bet; empty input never throws
+    assert.strictEqual(independentBets([mk('A', 0, 0, 'CE', 1), mk('B', 1, 0, 'CE', 1)]).bets, 2);
+    assert.strictEqual(independentBets([]).bets, 0);
+    console.log('independent bets ok');
 }

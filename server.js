@@ -14832,10 +14832,10 @@ app.get('/api/calibration', async (req, res) => {
         const raw = parseInt(req.query.days);
         const days = Number.isFinite(raw) ? Math.max(0, Math.min(raw, 365)) : 90;
         const r = await dbPool.query(`
-            SELECT p.ts, p.signal, p.target_hit, p.sl_hit, p.partial_win, p.entry, p.exit_premium, p.dyn_zone, p.entry_vix, l.confidence, l.entry_window
+            SELECT p.id, p.ts, p.trade_date, p.closed_at, p.signal, p.option_type, p.strike, p.target_hit, p.sl_hit, p.partial_win, p.entry, p.exit_premium, p.max_gain_pct, p.max_adverse_pct, p.dyn_zone, p.entry_vix, l.confidence, l.entry_window, l.nifty AS spot
             FROM signal_performance p
             LEFT JOIN LATERAL (
-                SELECT confidence, entry_window FROM signal_log l
+                SELECT confidence, entry_window, nifty FROM signal_log l
                 WHERE l.signal = p.signal AND l.ts BETWEEN p.ts - interval '5 minutes' AND p.ts + interval '1 minute'
                 ORDER BY ABS(EXTRACT(EPOCH FROM (l.ts - p.ts))) LIMIT 1
             ) l ON true

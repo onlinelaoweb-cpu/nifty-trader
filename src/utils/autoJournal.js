@@ -100,6 +100,42 @@ function annotateStacking(rows, windowMin = 90) {
     return clusters.sort((a, b) => new Date(b.firstTs) - new Date(a.firstTs));
 }
 
+
+// ── 19 Dec — how many INDEPENDENT bets are behind the trade count? (display/analysis only, never changes a trade) ──
+// annotateStacking() only flags clusters fired by 2+ different strategies. This counts every cluster, including single trades:
+// same instrument + IST day + strike + side, each next fire within `windowMin` of the previous = one bet.
+// A bet is closed only when all its trades are closed; its result is the summed rupee P&L (or the mean % when rupees are unknown).
+function independentBets(rows, windowMin = 90) {
+    const ms = r => new Date(r.fire_ts).getTime();
+    const day = r => new Date(ms(r) + 330 * 60000).toISOString().slice(0, 10);
+    const by = new Map();
+    for (const r of rows) {
+        const k = Number(r.strike) > 0 ? `${r.instrument}|${day(r)}|${r.strike}|${r.side}` : `solo|${r.id}`;
+        if (!by.has(k)) by.set(k, []);
+        by.get(k).push(r);
+    }
+    const bets = [];
+    for (const list of by.values()) {
+        list.sort((x, y) => ms(x) - ms(y));
+        let cur = [];
+        for (const r of list) {
+            if (cur.length && ms(r) - ms(cur[cur.length - 1]) > windowMin * 60000) { bets.push(cur); cur = []; }
+            cur.push(r);
+        }
+        if (cur.length) bets.push(cur);
+    }
+    const closedTrades = rows.filter(t => t.state === 'CLOSED' && t.realized_pct !== null && t.realized_pct !== undefined);
+    const closedBets = bets.filter(b => b.every(t => t.state === 'CLOSED' && t.realized_pct !== null && t.realized_pct !== undefined));
+    const betResult = b => {
+        const allRs = b.every(t => t.realized_rs !== null && t.realized_rs !== undefined);
+        return allRs ? b.reduce((a, t) => a + Number(t.realized_rs), 0) : b.reduce((a, t) => a + Number(t.realized_pct), 0) / b.length;
+    };
+    const pct = (a, n) => (n ? Math.round(a / n * 1000) / 10 : null);
+    const tw = closedTrades.filter(t => Number(t.realized_pct) > 0).length, bw = closedBets.filter(b => betResult(b) > 0).length;
+    return { trades: rows.length, bets: bets.length, stackedBets: bets.filter(b => b.length > 1).length, closedTrades: closedTrades.length, closedBets: closedBets.length,
+        tradeWinPct: pct(tw, closedTrades.length), betWinPct: pct(bw, closedBets.length) };
+}
+
 // ── summaries for the Journal tab (pure) ──
 function summarize(rows) {
     const groups = new Map();
@@ -259,7 +295,7 @@ function createAutoJournal({ dbPool, getStrikePremium, now = Date.now, log = () 
                 livePct, liveRs, stopPrem, tgtPrem, halfBooked: !!(x.coach && x.coach.halfBooked), coach: undefined };
         });
         const stacking = annotateStacking(rows);
-        return { enabled: cfg.enabled, started: S.started, config: { lots: cfg.lots, trailPts: cfg.trailPts, timeStopMin: cfg.timeStopMin }, skipped: S.skipped, days: d, stacking, strategies: summarize(rows) };
+        return { enabled: cfg.enabled, started: S.started, config: { lots: cfg.lots, trailPts: cfg.trailPts, timeStopMin: cfg.timeStopMin }, skipped: S.skipped, days: d, stacking, bets: independentBets(rows), strategies: summarize(rows) };
     }
 
     return { cfg, start, stop, report, logLiveAlert, tick, _state: S };
@@ -287,4 +323,4 @@ function reportText(rep, opts = {}) {
     return L.join('\n');
 }
 
-module.exports = { annotateStacking, reportText, createAutoJournal, coachInit, coachStep, effectiveStopPct, pnlOf, summarize, inWindow, pastSquareOff, WINDOWS };
+module.exports = { annotateStacking, independentBets, reportText, createAutoJournal, coachInit, coachStep, effectiveStopPct, pnlOf, summarize, inWindow, pastSquareOff, WINDOWS };

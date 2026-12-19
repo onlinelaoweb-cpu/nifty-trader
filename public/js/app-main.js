@@ -191,6 +191,8 @@ async function loadAutoJournal() {
     const sk = d.skipped || {};
     note.textContent = all.length + ' paper trades in ' + d.days + ' day(s) · ' + nOpen + ' open · ' + (d.config ? d.config.lots + ' lots each, trailing ' + (d.config.trailPts ? d.config.trailPts + ' pts' : 'off') : '') +
       ((sk.noChain || sk.duplicate || sk.late) ? ' · not journaled since boot: ' + (sk.noChain || 0) + ' no option price, ' + (sk.duplicate || 0) + ' repeat while open, ' + (sk.late || 0) + ' after square-off' : '');
+    const bt = d.bets;   // 19 Dec: the trade count overstates how many separate decisions there were (display only)
+    if (bt && bt.trades > 0 && bt.bets < bt.trades) note.textContent += ' · 🎯 ' + bt.trades + ' trades = sirf ~' + bt.bets + ' alag bets' + (bt.closedBets ? ' · win: trades ' + bt.tradeWinPct + '% vs bets ' + bt.betWinPct + '% (' + bt.closedBets + ' closed bets)' : '');
     const stk = d.stacking || [];
     if (stk.length) note.textContent += ' · 🔁 same-bet stacks: ' + stk.slice(0, 3).map(c => c.strike + c.side + ' x' + c.trades + (c.totalRs !== null ? ' (' + (c.totalRs >= 0 ? '+' : '') + '₹' + c.totalRs + ')' : '')).join(', ') + (stk.length > 3 ? ' +' + (stk.length - 3) + ' more' : '');
     const openT = all.filter(t => t.state === 'OPEN').sort((a, b) => new Date(b.fire_ts) - new Date(a.fire_ts));
