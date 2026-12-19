@@ -252,7 +252,7 @@
     st.textContent = '#cp-root{padding:8px 10px 90px}' +
       '.cp-top{display:flex;justify-content:space-between;align-items:center;margin:2px 2px 8px}.cp-ttl{font-family:Orbitron,monospace;font-size:12px;letter-spacing:2px;color:var(--text)}' +
       '.cp-gear{background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--dim);border-radius:10px;padding:4px 10px;font-size:13px;cursor:pointer}' +
-      '.cp-pick{display:none;flex-wrap:wrap;gap:6px;margin:0 0 10px;max-height:52vh;overflow-y:auto;padding:2px}.cp-pick.on{display:flex}.cp-pick label{font-size:12px;border:1px solid var(--border);border-radius:16px;padding:4px 10px;color:var(--dim);cursor:pointer}.cp-pick label.on{color:var(--text);border-color:var(--gold-line,var(--border));background:rgba(255,255,255,0.05)}.cp-pick input{display:none}' +
+      '.cp-pick{display:none;flex-wrap:wrap;gap:6px;margin:0 0 10px;max-height:52vh;overflow-y:auto;padding:2px}.cp-pick.on{display:flex}.cp-pick label{font-size:12px;border:1px dashed rgba(255,255,255,0.18);border-radius:16px;padding:5px 11px;color:var(--dim);opacity:.62;cursor:pointer;transition:background .12s,border-color .12s}.cp-pick label::before{content:"○ ";opacity:.7}.cp-pick label.on{opacity:1;color:#fff;font-weight:600;border:1px solid #d6b36a;background:rgba(214,179,106,0.20);box-shadow:0 0 0 1px rgba(214,179,106,0.18) inset}.cp-pick label.on::before{content:"✓ ";color:#3ddc97;opacity:1}.cp-pick label:active{transform:scale(.96)}.cp-pcount{font-size:11px;color:var(--dim);margin:0 2px 6px}.cp-pick input{display:none}' +
       '.cp-pg{flex-basis:100%;font-size:10.5px;letter-spacing:1.2px;color:var(--dim);margin:6px 2px 0}.cp-pb{background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text);border-radius:14px;padding:3px 10px;font-size:11.5px;cursor:pointer}' +
       '.cp-mirror{padding:6px 8px 8px;align-self:start}.cp-mbody{pointer-events:none;overflow:hidden;max-height:620px}.cp-mbody>*{max-width:100%;margin-left:0!important;margin-right:0!important}.cp-mempty{font-size:12px;color:var(--dim);padding:6px 2px}' +
       '.cp-dec{position:sticky;top:0;z-index:5;border:1px solid var(--border);border-left-width:4px;border-radius:14px;padding:10px 12px;margin-bottom:10px;background:var(--bg2);backdrop-filter:blur(8px)}' +
@@ -351,7 +351,8 @@
   }
 
   function pickerHtml(tilesAll, hidden, shown) {
-    var h = '<div class="cp-pg">PAKKE TILES</div>' + tilesAll.map(function (t) { var on = hidden.indexOf(t.id) < 0; return '<label class="' + (on ? 'on' : '') + '"><input type="checkbox" data-pick="' + esc(t.id) + '"' + (on ? ' checked' : '') + '>' + esc(t.title) + '</label>'; }).join('');
+    var nCore = tilesAll.filter(function (t) { return hidden.indexOf(t.id) < 0; }).length;
+    var h = '<div class="cp-pcount">✓ = Cockpit mein dikh raha hai · ○ = chhupa hua. Abhi: ' + nCore + ' pakke + ' + shown.length + ' extra.</div><div class="cp-pg">PAKKE TILES</div>' + tilesAll.map(function (t) { var on = hidden.indexOf(t.id) < 0; return '<label class="' + (on ? 'on' : '') + '"><input type="checkbox" data-pick="' + esc(t.id) + '"' + (on ? ' checked' : '') + '>' + esc(t.title) + '</label>'; }).join('');
     var groups = []; MIRRORS.forEach(function (m) { if (groups.indexOf(m.g) < 0) groups.push(m.g); });
     h += '<div class="cp-pg">EXTRA TILES — app ke baaki cards <button class="cp-pb" data-act="x-all">sab dikhao</button> <button class="cp-pb" data-act="x-none">sab chhupao</button> <button class="cp-pb" data-act="core-all">pakke sab dikhao</button></div>';
     groups.forEach(function (g) {
