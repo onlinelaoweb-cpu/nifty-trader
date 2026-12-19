@@ -48,6 +48,10 @@ assert.ok(r.closed); assert.strictEqual(r.tiles[1].value, 'Band market'); assert
 assert.ok(!r.lines.some(l => /Range-pocket/.test(l.text))); assert.ok(r.lines.some(l => /purani reading/.test(l.text)));
 r = SS.compute(live({ change: 0, changePct: 0 }), NOW, null, false); assert.ok(!r.closed); assert.ok(/0 · 0\.00%/.test(r.tiles[0].sub));   // live and truly flat still shows it
 
+// band market: a missing feed is expected (no option chain on a weekend), so it is an info line, not a warning
+r = SS.compute(live({ dataHealth: { healthy: false, issues: ['PCR unavailable'] } }), NOW, null, true);
+assert.ok(r.lines.some(l => /Market band hai: PCR unavailable/.test(l.text) && l.tone !== 'warn')); assert.ok(!r.lines.some(l => /Data mein dikkat/.test(l.text)));
+
 // empty / junk state never throws and still renders tiles
 [null, undefined, {}, { nifty: 'x', dynamicLevels: 5, dataHealth: 'bad', marketHealth: {} }].forEach(x => { const q = SS.compute(x, NOW, null); assert.ok(q.show && q.tiles.length === 4); });
 assert.strictEqual(SS.compute({}, NOW, null).tiles[0].value, '--');

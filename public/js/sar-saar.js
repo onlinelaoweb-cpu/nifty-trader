@@ -62,7 +62,8 @@
       if (dh.healthy === false) {
         var iss = Array.isArray(dh.issues) && dh.issues.length ? dh.issues[0] : null;
         var it = iss && typeof iss === 'object' ? (iss.msg || iss.label || iss.text || '') : (iss || '');
-        lines.push({ icon: '⚠️', tone: 'warn', text: 'Data mein dikkat: ' + (String(it).slice(0, 140) || (dh.label || 'Insights → Data Health dekho')) + '.' });
+        if (closed) lines.push({ icon: 'ℹ️', tone: '', text: 'Market band hai: ' + (String(it).slice(0, 80) || 'kuch feeds') + ' tab tak nahi aate (normal).' });
+        else lines.push({ icon: '⚠️', tone: 'warn', text: 'Data mein dikkat: ' + (String(it).slice(0, 140) || (dh.label || 'Insights → Data Health dekho')) + '.' });
       } else lines.push({ icon: '✅', tone: 'ok', text: 'Data theek hai (Data Health pass).' });
     }
     if (!closed && dl && dl.available) {

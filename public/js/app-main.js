@@ -995,6 +995,10 @@ function renderDashboard(s) {
       if (hdrChgEl && (chg !== 0 || pct !== 0)) {
         hdrChgEl.textContent = (chg >= 0 ? '+' : '') + chg.toFixed(0) + ' pts  ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
         hdrChgEl.className = 'hbadge ' + (chg > 0 ? 'pnl-pos' : chg < 0 ? 'pnl-neg' : 'pnl-zero');
+      } else if (hdrChgEl) {
+        // 19 Dec — on a weekend the feed's "previous close" is Friday's close itself, so the change is exactly 0: say so instead of a fake flat move.
+        hdrChgEl.textContent = 'aakhri close';
+        hdrChgEl.className = 'hbadge pnl-zero';
       }
     } else {
       document.getElementById('price').textContent = '--';
@@ -2149,6 +2153,13 @@ function updateInsightsUI(s) {
     if (noTradeWrap && noTradeReasons) {
       if (s.noTrade && s.noTrade.active && s.noTrade.reasons?.length) {
         noTradeWrap.style.display = 'block';
+        // 19 Dec — band market: RSI/EMA/MTF below come from candles that restart with each deploy and stay frozen, so say it once (display only).
+        try {
+          const _cap = document.getElementById('ins-notrade-closed') || (() => { const d = document.createElement('div'); d.id = 'ins-notrade-closed'; d.style.cssText = 'color:var(--dim);font-size:11px;margin:0 0 4px;'; noTradeWrap.insertBefore(d, noTradeReasons); return d; })();
+          const _se = document.getElementById('status-txt'), _isCl = !!_se && _se.textContent !== 'LIVE';
+          _cap.textContent = _isCl ? 'Market band: ye aakhri/adhoori reading hai. Candles har deploy ke saath reset hote hain, isliye RSI/EMA/MTF abhi bharose layak nahi. Monday ~35 min baad theek ho jaate hain.' : '';
+          _cap.style.display = _isCl ? 'block' : 'none';
+        } catch (e) { /* display only */ }
         // 17 Dec — reasons marked ✅ are supportive readings, not blockers: show them apart so the list does not read as "why no trade" for good news.
         const _rs = s.noTrade.reasons, _ok = _rs.filter(r => String(r).includes('✅')), _bad = _rs.filter(r => !String(r).includes('✅'));
         noTradeReasons.innerHTML = _bad.length
@@ -2291,8 +2302,10 @@ function updateInsightsUI(s) {
     if (dh) {
       const dhWrap  = document.getElementById('ins-datahealth-wrap');
       const dhLabel = document.getElementById('ins-datahealth-label');
-      if (dhLabel) dhLabel.innerHTML = (dh.label || 'Awaiting first check...') + ageTag(dh.generatedAt);
-      if (dhWrap) dhWrap.style.borderColor = dh.healthy ? 'var(--border)' : 'var(--amber)';
+      // 19 Dec — market band: option-chain/PCR/delta feeds only exist while the market is open, so "degraded" here is expected, not a fault.
+      const _dhClosed = (() => { const e = document.getElementById('status-txt'); return !!e && e.textContent !== 'LIVE'; })();
+      if (dhLabel) dhLabel.innerHTML = (dh.label || 'Awaiting first check...') + (_dhClosed && !dh.healthy ? ' · market band hai, option chain/PCR tab tak nahi aate (normal)' : '') + ageTag(dh.generatedAt);
+      if (dhWrap) dhWrap.style.borderColor = (dh.healthy || _dhClosed) ? 'var(--border)' : 'var(--amber)';
     }
 
     // Economic Event Countdown
