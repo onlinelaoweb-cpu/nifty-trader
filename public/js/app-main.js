@@ -8,8 +8,8 @@ function _initDesktopLayout() {
   if (window.innerWidth < 900) return;
 
   const TAB_META = [
-    { id: 'dashboard', icon: '📊', label: 'NIFTY LIVE' },
     { id: 'cockpit',   icon: '🎛️', label: 'COCKPIT' },
+    { id: 'dashboard', icon: '📊', label: 'NIFTY LIVE' },
     { id: 'insights',  icon: '🧠', label: 'INSIGHTS' },
     { id: 'breadth',   icon: '📈', label: 'BREADTH' },
     { id: 'paper',     icon: '📝', label: 'PAPER TRADE' },
@@ -32,7 +32,7 @@ function _initDesktopLayout() {
 
   TAB_META.forEach(t => {
     const btn = document.createElement('button');
-    btn.className = 'btab' + (t.id === 'dashboard' ? ' active' : '');
+    btn.className = 'btab' + (t.id === 'cockpit' ? ' active' : '');
     btn.dataset.tab = t.id;
     btn.innerHTML = `<span class="bi">${t.icon}</span>${t.label}`;
     btn.onclick = () => {

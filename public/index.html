@@ -228,7 +228,7 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
 <!-- ═══════════════════════════════════ -->
 <!-- PANEL: DASHBOARD                   -->
 <!-- ═══════════════════════════════════ -->
-<div class="panel active" id="panel-dashboard">
+<div class="panel" id="panel-dashboard">
 
   <div class="price-section" id="price-section">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;">
@@ -925,7 +925,7 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
 <!-- PANEL: JOURNAL                     -->
 <!-- ═══════════════════════════════════ -->
 <!-- PANEL: COCKPIT (19 Dec) — one page of the sections looked at most while trading. Display only; fed by renderDashboard(s). -->
-<div class="panel" id="panel-cockpit"><div id="cp-root"><div style="color:var(--dim);padding:14px;font-size:13px;">Cockpit load ho raha hai…</div></div></div>
+<div class="panel active" id="panel-cockpit"><div id="cp-root"><div style="color:var(--dim);padding:14px;font-size:13px;">Cockpit load ho raha hai…</div></div></div>
 
 <div class="panel" id="panel-journal">
   <div class="journal-wrap">
@@ -1626,8 +1626,8 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
   <div id="pf-dots" aria-hidden="true"></div>
   <button class="btab active" id="btab-more" onclick="toggleMoreMenu(this)" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;">
     <span style="display:flex;align-items:center;gap:8px;">
-      <span class="bi" id="collapsed-tab-icon">📊</span>
-      <span id="collapsed-tab-label">NIFTY LIVE</span><span id="collapsed-page-no" style="font-size:10px;color:var(--dim);letter-spacing:1px;margin-left:2px;"></span>
+      <span class="bi" id="collapsed-tab-icon">🎛️</span>
+      <span id="collapsed-tab-label">COCKPIT</span><span id="collapsed-page-no" style="font-size:10px;color:var(--dim);letter-spacing:1px;margin-left:2px;"></span>
     </span>
     <span id="collapsed-chevron" style="font-size:11px;color:var(--dim);">▲ MENU</span>
   </button>
@@ -1638,8 +1638,8 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
   <div style="display:flex;flex-direction:column;gap:3px;max-height:60vh;overflow-y:auto;">
 
     <div style="font-size:10px;color:var(--dim);letter-spacing:1.5px;padding:6px 6px 2px;opacity:0.65;">MAIN</div>
-    <button class="more-item" onclick="switchTabFromMore('dashboard')"><span>📊</span>NIFTY LIVE</button>
     <button class="more-item" onclick="switchTabFromMore('cockpit')"><span>🎛️</span>COCKPIT</button>
+    <button class="more-item" onclick="switchTabFromMore('dashboard')"><span>📊</span>NIFTY LIVE</button>
     <button class="more-item" onclick="switchTabFromMore('insights')"><span>🧠</span>INSIGHTS</button>
     <button class="more-item" onclick="switchTabFromMore('breadth')"><span>📈</span>BREADTH</button>
     <button class="more-item" onclick="switchTabFromMore('paper')"><span>📝</span>PAPER TRADE</button>
