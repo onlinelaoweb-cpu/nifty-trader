@@ -22,7 +22,7 @@
     var o = d.overall || {};
     var head = '<div class="cal-v ' + esc(d.verdict && d.verdict.code) + '">' + esc(d.verdict && d.verdict.text) + '</div>' +
       '<div class="cal-n">' + esc(d.total) + ' band trades · inme se ' + esc(d.confMatched) + ' ka confidence mila · overall win ' + esc(pct(o.winPct)) + ' (range ' + (o.winLo === null ? '--' : esc(o.winLo + '–' + o.winHi + '%')) + ') · avg result ' + esc(sg(o.avgResultPct)) + '</div>';
-    return head + table('Confidence ke hisaab se', d.byConfidence) + table('Time slot (IST)', d.byTime) + table('Dynamic Levels zone', d.byZone) + table('VIX', d.byVix) +
+    return head + table('Confidence ke hisaab se', d.byConfidence) + table('Time slot (IST)', d.byTime) + table('Entry window (app ka label)', d.byWindow) + table('Dynamic Levels zone', d.byZone) + table('VIX', d.byVix) +
       '<div class="cal-n">Win = target hit ya +30% tak pahunchi. ⚠ = 20 se kam trades. Sirf dekhne ke liye: koi rule, gate ya signal isse nahi badalta. Natija dekh ke rules badalna overfitting hai, pehle zyada data jama karo.</div>';
   }
 

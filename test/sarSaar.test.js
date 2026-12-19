@@ -42,6 +42,12 @@ r = SS.compute(live({ entryWindow: { status: 'closed' }, signal: 'BUY CALL' }), 
 assert.ok(r.closed); assert.strictEqual(r.tiles[1].value, 'Band market'); assert.ok(/aakhri close/.test(r.tiles[0].sub));
 assert.ok(!r.lines.some(l => /Range-pocket/.test(l.text))); assert.ok(r.lines.some(l => /purani reading/.test(l.text)));
 
+// weekend: entryWindow still says 'trade' (clock only), but the page pill says not LIVE -> closed view, no fake 0.00% move
+r = SS.compute(live({ change: 0, changePct: 0, noTrade: { active: true } }), NOW, null, true);
+assert.ok(r.closed); assert.strictEqual(r.tiles[1].value, 'Band market'); assert.strictEqual(r.tiles[0].sub, 'aakhri close');
+assert.ok(!r.lines.some(l => /Range-pocket/.test(l.text))); assert.ok(r.lines.some(l => /purani reading/.test(l.text)));
+r = SS.compute(live({ change: 0, changePct: 0 }), NOW, null, false); assert.ok(!r.closed); assert.ok(/0 · 0\.00%/.test(r.tiles[0].sub));   // live and truly flat still shows it
+
 // empty / junk state never throws and still renders tiles
 [null, undefined, {}, { nifty: 'x', dynamicLevels: 5, dataHealth: 'bad', marketHealth: {} }].forEach(x => { const q = SS.compute(x, NOW, null); assert.ok(q.show && q.tiles.length === 4); });
 assert.strictEqual(SS.compute({}, NOW, null).tiles[0].value, '--');

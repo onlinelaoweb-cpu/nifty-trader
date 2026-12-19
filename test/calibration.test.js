@@ -42,6 +42,10 @@ a = C.aggregate([t({ ts: '2026-12-18T03:50:00Z', dyn_zone: 'ABOVE_H3', entry_vix
 assert.strictEqual(a.confMatched, 1); assert.deepStrictEqual(a.byTime.map((b) => b.key), ['09:15-09:45', '11:30-13:30']);
 assert.deepStrictEqual(a.byZone.map((b) => b.key), ['ABOVE_H3', 'INSIDE']); assert.deepStrictEqual(a.byVix.map((b) => b.key), ['VIX <13', 'VIX 20+']);
 
+// entry window grouping (label as stored in signal_log.entry_window)
+a = C.aggregate([t({ entry_window: 'Theta Zone (14:30–15:30)' }), t({ entry_window: 'Theta Zone (14:30–15:30)', target_hit: true }), t({ entry_window: 'Safe Entry (10:00–14:00)' }), t({ entry_window: null })]);
+assert.deepStrictEqual(a.byWindow.map((b) => [b.key, b.n]), [['Safe Entry (10:00–14:00)', 1], ['Theta Zone (14:30–15:30)', 2]]);
+
 // empty / junk input never throws
 [null, undefined, [], [null, {}], 'x'].forEach((x) => { const q = C.aggregate(x); assert.strictEqual(q.total, 0); assert.strictEqual(q.verdict.code, 'few'); });
 console.log('calibration: ok');

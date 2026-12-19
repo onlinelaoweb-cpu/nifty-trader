@@ -14,10 +14,12 @@
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   // paper = { pnl:number, limit:number|null, openN:number } or null (no paper account yet)
-  function compute(s, nowMs, paper) {
+  // closedHint: true when the page's own status pill (#status-txt) says the market is not LIVE. entryWindow alone is not enough:
+  // isSafeEntryWindow() reads the clock only, so on a weekend/holiday it still says 'trade' (Safe Entry).
+  function compute(s, nowMs, paper, closedHint) {
     s = s && typeof s === 'object' ? s : {};
     var ew = s.entryWindow && s.entryWindow.status;
-    var closed = ew === 'closed' || ew === 'pre';
+    var closed = closedHint === true || ew === 'closed' || ew === 'pre';
     var t = istParts(nowMs == null ? Date.now() : nowMs);
     var when = DAYS[t.dow] + ' ' + t.date.slice(8, 10) + '/' + t.date.slice(5, 7) + ' · ' + t.hm + ' IST';
     var tiles = [], lines = [];
@@ -25,7 +27,8 @@
     // 1. Nifty
     var px = num(s.nifty), chg = num(s.change), pct = num(s.changePct);
     if (px !== null && px > 0) {
-      var sub = (chg !== null && pct !== null) ? sgn(chg, 0) + ' · ' + sgn(pct, 2) + '%' : '';
+      var flat = chg === 0 && (pct === null || pct === 0);   // a frozen/closed feed reports 0 change: do not present it as a real move
+      var sub = (chg !== null && pct !== null && !(closed && flat)) ? sgn(chg, 0) + ' · ' + sgn(pct, 2) + '%' : '';
       if (closed) sub = (sub ? sub + ' · ' : '') + (ew === 'pre' ? 'pichhla close' : 'aakhri close');
       tiles.push({ k: 'nifty', label: 'Nifty', value: Math.round(px).toLocaleString('en-IN'), sub: sub, tone: chg === null || chg === 0 ? '' : chg > 0 ? 'up' : 'dn' });
     } else tiles.push({ k: 'nifty', label: 'Nifty', value: '--', sub: 'data aa raha hai', tone: '' });
@@ -116,7 +119,8 @@
       if (typeof document === 'undefined') return;
       var host = document.getElementById('ss-card'); if (!host) return;
       var now = Date.now();
-      var r = compute(s, now, readPaper(s, now));
+      var pill = document.getElementById('status-txt');
+      var r = compute(s, now, readPaper(s, now), !!pill && pill.textContent !== 'LIVE');
       injectCss();
       host.style.display = 'block';
       host.innerHTML = html(r);

@@ -91,6 +91,7 @@ function aggregate(rows) {
         overall: stats(rows),
         byConfidence,
         byTime: group(rows, (r) => timeSlot(r.ts), SLOTS.map((s) => s[0]).concat(['baaki time'])),
+        byWindow: group(rows, (r) => (r.entry_window ? String(r.entry_window) : null)),
         byZone: group(rows, (r) => (r.dyn_zone ? String(r.dyn_zone) : null)),
         byVix: group(rows, (r) => vixBucket(r.entry_vix), ['VIX <13', 'VIX 13-16', 'VIX 16-20', 'VIX 20+']),
         verdict: confidenceVerdict(byConfidence),
