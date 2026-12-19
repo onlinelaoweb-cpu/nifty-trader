@@ -73,4 +73,10 @@ ok('extra tiles catalog is well-formed and only shown ones render', () => {
   const h = html(c, [], ['m_pulse']);
   assert.ok(h.indexOf('data-tile="m_pulse"') > 0 && h.indexOf('data-tile="m_sr"') < 0);
 });
+ok('closed market: grade/health chips are dim, not red/green', () => {
+  const c = compute(Object.assign({}, full, { tradeQuality: { grade: '-' }, marketHealth: { total: 30 } }), { closed: true });
+  c.decision.chips.filter(x => /^(Grade|Health)/.test(x.t)).forEach(x => assert.strictEqual(x.tone, 'dim'));
+  const live = compute(Object.assign({}, full, { marketHealth: { total: 30 } }), {});
+  assert.strictEqual(live.decision.chips.find(x => /^Health/.test(x.t)).tone, 'dn');
+});
 console.log('cockpit: ' + n + ' passed');

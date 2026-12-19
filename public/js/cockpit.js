@@ -95,8 +95,9 @@
     else { word = 'WAIT'; tone = 'warn'; why.push('Clean setup nahi.'); }
     var chips = [];
     if (num(s.confidence) !== null && sig !== 'WAIT') chips.push({ t: 'Confidence ' + Math.round(s.confidence) + '%', tone: '' });
-    if (tq && tq.grade) chips.push({ t: 'Grade ' + tq.grade, tone: tq.grade === 'A+' || tq.grade === 'A' ? 'up' : tq.grade === 'B' ? 'warn' : 'dn' });
-    if (mh && num(mh.total) !== null) chips.push({ t: 'Health ' + Math.round(mh.total) + '/100', tone: mh.total >= 60 ? 'up' : mh.total >= 40 ? 'warn' : 'dn' });
+    // Market band: these two are frozen leftovers, so show them dim instead of red/green (red would read as a live warning)
+    if (tq && tq.grade) chips.push({ t: 'Grade ' + tq.grade, tone: closed || tq.grade === '-' || tq.grade === '–' ? 'dim' : tq.grade === 'A+' || tq.grade === 'A' ? 'up' : tq.grade === 'B' ? 'warn' : 'dn' });
+    if (mh && num(mh.total) !== null) chips.push({ t: 'Health ' + Math.round(mh.total) + '/100', tone: closed ? 'dim' : mh.total >= 60 ? 'up' : mh.total >= 40 ? 'warn' : 'dn' });
     if (ew.label) chips.push({ t: String(ew.label), tone: closed ? 'dim' : (ew.safe === false ? 'warn' : 'up') });
     var decision = { word: word, tone: tone, why: why, chips: chips };
 
