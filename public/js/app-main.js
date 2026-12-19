@@ -805,8 +805,12 @@ function startSSE() {
       if (_splashDone) {
         try { renderDashboard(s); } catch(err) { console.warn('renderDashboard SSE:', err.message); }
       } else {
+        // Respect the splash minimum (same rule as fetchSignal): dismissing the instant the first SSE state lands removed the splash
+        // before the tagline (fades in at 0.6s) was ever visible. Data is held and rendered when the splash goes.
         _pendingState = s;
-        dismissSplash();
+        const wait = Math.max(0, _splashMinMs - (Date.now() - _splashShownAt));
+        if (wait <= 0) dismissSplash();
+        else if (!_splashTimer) _splashTimer = setTimeout(dismissSplash, wait);
       }
     } catch(err) { console.warn('[SSE] signal parse error:', err); }
   });
