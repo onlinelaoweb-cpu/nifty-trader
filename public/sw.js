@@ -1,5 +1,5 @@
-// VardaanNifty Service Worker v9 — network-first, icons pre-cached, no stale-shell blocking
-const CACHE = 'vardaannifty-v9';
+// VardaanNifty Service Worker v10 — network-first, icons pre-cached, no stale-shell blocking
+const CACHE = 'vardaannifty-v10';
 
 self.addEventListener('install', e => {
     self.skipWaiting();

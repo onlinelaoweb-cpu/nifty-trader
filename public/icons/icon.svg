@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#1b2030"/><stop offset="0.55" stop-color="#0b0e15"/><stop offset="1" stop-color="#050609"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#fff0c2"/><stop offset="0.38" stop-color="#e9cf93"/><stop offset="0.72" stop-color="#d6b36a"/><stop offset="1" stop-color="#9c7418"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e9cf93" stop-opacity="0.95"/><stop offset="0.5" stop-color="#d6b36a" stop-opacity="0.35"/><stop offset="1" stop-color="#d6b36a" stop-opacity="0.9"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#3ddc97" stop-opacity="0.30"/><stop offset="1" stop-color="#3ddc97" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="165" fill="url(#halo)"/>
+  <!-- dial ring + ticks (cockpit) -->
+  <circle cx="256" cy="256" r="170" fill="none" stroke="url(#ring)" stroke-width="9"/>
+  <g stroke="#e9cf93" stroke-linecap="round" opacity="0.9">
+    <line x1="256" y1="66" x2="256" y2="94" stroke-width="10"/>
+    <line x1="256" y1="446" x2="256" y2="430" stroke-width="7"/>
+    <line x1="66" y1="256" x2="82" y2="256" stroke-width="7"/><line x1="446" y1="256" x2="430" y2="256" stroke-width="7"/>
+  </g>
+  <!-- bolt -->
+  <g transform="translate(256 256) scale(2.75) translate(-50 -50)">
+    <polygon points="60,5 25,55 50,55 40,95 75,45 50,45" fill="#d6b36a" filter="url(#glow)" opacity="0.55"/>
+    <polygon points="60,5 25,55 50,55 40,95 75,45 50,45" fill="url(#gold)" stroke="#fff0c2" stroke-opacity="0.5" stroke-width="0.6" stroke-linejoin="round"/>
+  </g>
+</svg>
