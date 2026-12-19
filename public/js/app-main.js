@@ -9,6 +9,7 @@ function _initDesktopLayout() {
 
   const TAB_META = [
     { id: 'dashboard', icon: '📊', label: 'NIFTY LIVE' },
+    { id: 'cockpit',   icon: '🎛️', label: 'COCKPIT' },
     { id: 'insights',  icon: '🧠', label: 'INSIGHTS' },
     { id: 'breadth',   icon: '📈', label: 'BREADTH' },
     { id: 'paper',     icon: '📝', label: 'PAPER TRADE' },
@@ -360,6 +361,7 @@ function _pfStep(dir) {
 
 const TAB_LABELS = {
   dashboard: { icon: '📊', label: 'NIFTY LIVE' },
+  cockpit:   { icon: '🎛️', label: 'COCKPIT' },
   breadth:   { icon: '📈', label: 'BREADTH' },
   insights:  { icon: '🧠', label: 'INSIGHTS' },
   journal:   { icon: '📔', label: 'JOURNAL' },
@@ -1049,6 +1051,7 @@ function renderDashboard(s) {
   try { if (window.GapWatch) window.GapWatch.render(s); } catch (e) { console.warn('[GapWatch] render failed:', e.message); }
   try { if (window.MarketBrief) window.MarketBrief.render(s); } catch (e) { console.warn('[MarketBrief] render failed:', e.message); }
   try { if (window.SarSaar) window.SarSaar.render(s); } catch (e) { console.warn('[SarSaar] render failed:', e.message); }
+  try { if (window.Cockpit) window.Cockpit.render(s); } catch (e) { console.warn('[Cockpit] render failed:', e.message); }
 
   // RSI
   if (s.rsi != null) {

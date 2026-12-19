@@ -924,6 +924,9 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
 <!-- ═══════════════════════════════════ -->
 <!-- PANEL: JOURNAL                     -->
 <!-- ═══════════════════════════════════ -->
+<!-- PANEL: COCKPIT (19 Dec) — one page of the sections looked at most while trading. Display only; fed by renderDashboard(s). -->
+<div class="panel" id="panel-cockpit"><div id="cp-root"><div style="color:var(--dim);padding:14px;font-size:13px;">Cockpit load ho raha hai…</div></div></div>
+
 <div class="panel" id="panel-journal">
   <div class="journal-wrap">
 
@@ -1636,6 +1639,7 @@ html:not(.vn-day) [style*="color: #64748b"]{color:#DCE4F0 !important;}
 
     <div style="font-size:10px;color:var(--dim);letter-spacing:1.5px;padding:6px 6px 2px;opacity:0.65;">MAIN</div>
     <button class="more-item" onclick="switchTabFromMore('dashboard')"><span>📊</span>NIFTY LIVE</button>
+    <button class="more-item" onclick="switchTabFromMore('cockpit')"><span>🎛️</span>COCKPIT</button>
     <button class="more-item" onclick="switchTabFromMore('insights')"><span>🧠</span>INSIGHTS</button>
     <button class="more-item" onclick="switchTabFromMore('breadth')"><span>📈</span>BREADTH</button>
     <button class="more-item" onclick="switchTabFromMore('paper')"><span>📝</span>PAPER TRADE</button>
@@ -2736,6 +2740,7 @@ function renderVolumeScannerUI(d) {
 <script src="/js/gap-watch.js" defer></script>
 <script src="/js/market-brief.js" defer></script>
 <script src="/js/sar-saar.js" defer></script>
+<script src="/js/cockpit.js" defer></script>
 <script src="/js/calibration-card.js" defer></script>
 <script src="/js/sm-notes.js" defer></script>
 <script src="/js/net-pnl.js" defer></script>
