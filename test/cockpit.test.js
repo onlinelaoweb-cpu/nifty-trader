@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('assert');
-const { compute, html } = require('../public/js/cockpit.js');
+const { compute, html, MIRRORS } = require('../public/js/cockpit.js');
 let n = 0; const ok = (name, fn) => { fn(); n++; console.log('  ok -', name); };
 
 const full = {
@@ -63,5 +63,14 @@ ok('dynamic levels tile: ladder, distances, live-vs-band hint, absent when unava
   assert.ok(/H1 ke upar/.test(up.sub));
   assert.ok(!compute(Object.assign({}, full, { dynamicLevels: { available: false } }), {}).tiles.some(x => x.id === 'dyn'));
   assert.ok(!compute(Object.assign({}, full, { dynamicLevels: { available: true } }), {}).tiles.some(x => x.id === 'dyn'));
+});
+ok('extra tiles catalog is well-formed and only shown ones render', () => {
+  const ids = MIRRORS.map(m => m.id);
+  assert.strictEqual(new Set(ids).size, ids.length);
+  MIRRORS.forEach(m => { assert.ok(m.title && m.icon && m.g); assert.ok(m.src || (m.child && m.up)); assert.ok(Array.isArray(m.jump) && m.jump.length === 2); });
+  const c = compute(full, {});
+  assert.ok(html(c, [], []).indexOf('cp-mirror') < 0);
+  const h = html(c, [], ['m_pulse']);
+  assert.ok(h.indexOf('data-tile="m_pulse"') > 0 && h.indexOf('data-tile="m_sr"') < 0);
 });
 console.log('cockpit: ' + n + ' passed');

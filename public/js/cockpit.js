@@ -6,6 +6,64 @@
 (function (root) {
   'use strict';
   var HIDE_KEY = 'vn_cockpit_hide_v1';
+  var SHOW_KEY = 'vn_cockpit_show_v1';   // EXTRA tiles the user switched on (all extras are off by default)
+
+  // EXTRA tiles: a read-only snapshot of a card the app already draws elsewhere (same text, same colours, no new numbers computed here).
+  // src = css selector of the card, or child + up = find a child by selector and take its closest ancestor matching `up`.
+  // jump = [tab, element id] opened when the tile is tapped. Off by default; switched on from the gear.
+  var MIRRORS = [
+    // ── NIFTY LIVE page ──
+    { id: 'm_hero', g: 'NIFTY LIVE', icon: '📊', title: 'NIFTY + VIX/RSI/PCR/ADX', src: '#price-section', jump: ['dashboard', 'price-section'] },
+    { id: 'm_signal', g: 'NIFTY LIVE', icon: '🚦', title: 'SIGNAL + CONFIDENCE', src: '#signal-card', jump: ['dashboard', 'signal-card'] },
+    { id: 'm_entry', g: 'NIFTY LIVE', icon: '🕒', title: 'ENTRY WINDOW', src: '#entry-window-badge', jump: ['dashboard', 'entry-window-badge'] },
+    { id: 'm_sarsaar', g: 'NIFTY LIVE', icon: '🌅', title: 'AAJ KA SAR-SAAR', src: '#ss-card', jump: ['dashboard', 'ss-card'] },
+    { id: 'm_gapwatch', g: 'NIFTY LIVE', icon: '🧲', title: 'GAP WATCH', src: '#gw-card', jump: ['dashboard', 'gw-card'] },
+    { id: 'm_brief', g: 'NIFTY LIVE', icon: '🗞️', title: 'MARKET BRIEF', src: '#mb-card', jump: ['dashboard', 'mb-card'] },
+    { id: 'm_btst', g: 'NIFTY LIVE', icon: '🌙', title: 'BTST / STBT WATCH', src: '#btst-wrap', jump: ['dashboard', 'btst-wrap'] },
+    { id: 'm_pulse', g: 'NIFTY LIVE', icon: '🫀', title: 'MARKET PULSE', src: '#pulse-card', jump: ['dashboard', 'pulse-card'] },
+    { id: 'm_of', g: 'NIFTY LIVE', icon: '🌊', title: 'ORDER FLOW (poora)', src: '#of-card', jump: ['dashboard', 'of-card'] },
+    { id: 'm_sr', g: 'NIFTY LIVE', icon: '📍', title: 'SUPPORT / RESISTANCE', child: '#sr-near', up: '.sr-card', jump: ['dashboard', 'sr-near'] },
+    { id: 'm_check', g: 'NIFTY LIVE', icon: '✅', title: 'CHECKLIST ENGINE', src: '#checklist-engine', jump: ['dashboard', 'checklist-engine'] },
+    { id: 'm_pcr', g: 'NIFTY LIVE', icon: '⚖️', title: 'PCR (poora)', src: '#pcr-card', jump: ['dashboard', 'pcr-card'] },
+    { id: 'm_atmpcr', g: 'NIFTY LIVE', icon: '⚖️', title: 'ATM PCR (poora)', src: '#atm-pcr-card', jump: ['dashboard', 'atm-pcr-card'] },
+    { id: 'm_combpcr', g: 'NIFTY LIVE', icon: '⚖️', title: 'COMBINED PCR', src: '#combined-pcr-card', jump: ['dashboard', 'combined-pcr-card'] },
+    { id: 'm_candle', g: 'NIFTY LIVE', icon: '🕯️', title: 'CANDLE PATTERNS (5m/15m/1h)', src: '#candle-card', jump: ['dashboard', 'candle-card'] },
+    { id: 'm_vix', g: 'NIFTY LIVE', icon: '😨', title: 'INDIA VIX (poora)', src: '#vix-card', jump: ['dashboard', 'vix-card'] },
+    { id: 'm_em', g: 'NIFTY LIVE', icon: '⚡', title: 'EARLY MOMENTUM (poora)', src: '#em-card', jump: ['dashboard', 'em-card'] },
+    { id: 'm_oi', g: 'NIFTY LIVE', icon: '🧱', title: 'OI WALLS (Call / Put)', child: '#oi-call-wall', up: '.oi-walls', jump: ['dashboard', 'oi-call-wall'] },
+    { id: 'm_rsi', g: 'NIFTY LIVE', icon: '📉', title: 'RSI (poora, multi-TF)', src: '#rsi-card', jump: ['dashboard', 'rsi-card'] },
+    { id: 'm_vwap', g: 'NIFTY LIVE', icon: '📏', title: 'VWAP (poora)', src: '#vwap-card', jump: ['dashboard', 'vwap-card'] },
+    { id: 'm_ema', g: 'NIFTY LIVE', icon: '📐', title: 'EMA 9/21 (poora)', src: '#ema-card', jump: ['dashboard', 'ema-card'] },
+    { id: 'm_adx', g: 'NIFTY LIVE', icon: '💪', title: 'ADX (poora)', src: '#adx-card', jump: ['dashboard', 'adx-card'] },
+    { id: 'm_murarka', g: 'NIFTY LIVE', icon: '🎯', title: 'MURARKA ZONES', src: '#murarka-panel', jump: ['dashboard', 'murarka-panel'] },
+    { id: 'm_reasons', g: 'NIFTY LIVE', icon: '📝', title: 'SIGNAL KE KAARAN', src: '#reasons', jump: ['dashboard', 'reasons'] },
+    { id: 'm_smart', g: 'NIFTY LIVE', icon: '💰', title: 'SMART MONEY', src: '#sm-card', jump: ['dashboard', 'sm-card'] },
+    // ── INSIGHTS page ──
+    { id: 'm_notrade', g: 'INSIGHTS', icon: '⛔', title: 'NO TRADE — WHY', src: '#ins-notrade-wrap', jump: ['insights', 'ins-notrade-wrap'] },
+    { id: 'm_health', g: 'INSIGHTS', icon: '🩺', title: 'DATA HEALTH', src: '#ins-datahealth-wrap', jump: ['insights', 'ins-datahealth-wrap'] },
+    { id: 'm_bf', g: 'INSIGHTS', icon: '🧭', title: 'BIAS FLIP WATCH (poora)', src: '#bf-card', jump: ['insights', 'bf-card'] },
+    { id: 'm_prob', g: 'INSIGHTS', icon: '📊', title: 'DISHA KA ANDAZA', src: '#ins-prob-wrap', jump: ['insights', 'ins-prob-wrap'] },
+    { id: 'm_regime', g: 'INSIGHTS', icon: '🗺️', title: 'REGIME (poora)', src: '#ins-regime-wrap', jump: ['insights', 'ins-regime-wrap'] },
+    { id: 'm_dynfull', g: 'INSIGHTS', icon: '📐', title: 'DYNAMIC LEVELS (Insights card)', src: '#ins-dynlevels-wrap', jump: ['insights', 'ins-dynlevels-wrap'] },
+    { id: 'm_gap', g: 'INSIGHTS', icon: '🌅', title: 'OPENING GAP', src: '#ins-gap-wrap', jump: ['insights', 'ins-gap-wrap'] },
+    { id: 'm_trap', g: 'INSIGHTS', icon: '⚠️', title: 'TRAP ZONE', src: '#ins-trapzone-wrap', jump: ['insights', 'ins-trapzone-wrap'] },
+    { id: 'm_event', g: 'INSIGHTS', icon: '⏳', title: 'NEXT EVENT', src: '#ins-eventcd-wrap', jump: ['insights', 'ins-eventcd-wrap'] },
+    { id: 'm_news', g: 'INSIGHTS', icon: '📰', title: 'NEWS SENTIMENT', src: '#ins-news-wrap', jump: ['insights', 'ins-news-wrap'] },
+    { id: 'm_maxpain', g: 'INSIGHTS', icon: '🎯', title: 'MAX PAIN', src: '#ins-maxpain-wrap', jump: ['insights', 'ins-maxpain-wrap'] },
+    { id: 'm_boschoch', g: 'INSIGHTS', icon: '🧱', title: 'BOS / CHOCH', src: '#ins-boschoch-wrap', jump: ['insights', 'ins-boschoch-wrap'] },
+    { id: 'm_conviction', g: 'INSIGHTS', icon: '🎯', title: 'TREND CONVICTION', src: '#ins-conviction-wrap', jump: ['insights', 'ins-conviction-wrap'] },
+    { id: 'm_seq', g: 'INSIGHTS', icon: '🔗', title: 'SEQUENCE CHECK (poora)', child: '#ins-seq-steps', up: '.ix-card', jump: ['insights', 'ins-seq-steps'] },
+    { id: 'm_contra', g: 'INSIGHTS', icon: '⚖️', title: 'CONTRADICTION SCORE', child: '#ins-contra-bull', up: '.ix-card', jump: ['insights', 'ins-contra-bull'] },
+    { id: 'm_conf', g: 'INSIGHTS', icon: '🔍', title: 'CONFIDENCE BREAKDOWN', child: '#ins-conf-items', up: '.ix-card', jump: ['insights', 'ins-conf-items'] },
+    { id: 'm_greeks', g: 'INSIGHTS', icon: '🧪', title: 'OPTION GREEKS', src: '#ins-greeks-wrap', jump: ['insights', 'ins-greeks-wrap'] },
+    { id: 'm_perf', g: 'INSIGHTS', icon: '📈', title: 'SIGNAL PERFORMANCE', child: '#ins-confhist-wrap', up: '.ix-card', jump: ['insights', 'ins-confhist-wrap'] },
+    // ── BREADTH / GLOBAL ──
+    { id: 'm_bpulse', g: 'BREADTH / GLOBAL', icon: '📈', title: 'BREADTH PULSE', src: '#bp-card', jump: ['breadth', 'bp-card'] },
+    { id: 'm_ad', g: 'BREADTH / GLOBAL', icon: '📊', title: 'ADVANCE / DECLINE (Nifty top 20)', src: '#panel-breadth .ad-hero', jump: ['breadth', 'ad-up'] },
+    { id: 'm_gpulse', g: 'BREADTH / GLOBAL', icon: '🌍', title: 'GLOBAL PULSE', src: '#gp-card', jump: ['global', 'gp-card'] },
+    { id: 'm_gscore', g: 'BREADTH / GLOBAL', icon: '🌐', title: 'GLOBAL SCORE', src: '#panel-global .global-score-badge', jump: ['global', 'global-score-fill'] },
+    { id: 'm_gbias', g: 'BREADTH / GLOBAL', icon: '🌍', title: 'GLOBAL MARKET BIAS', src: '#global-bias-card', jump: ['global', 'global-bias-card'] }
+  ];
 
   function num(v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)) ? Number(v) : null; }
   function f(v, d) { var x = num(v); return x === null ? '--' : x.toFixed(d === undefined ? 1 : d); }
@@ -155,6 +213,8 @@
 
   // ───────────────────────────── DOM part ─────────────────────────────
   function readHidden() { try { var v = JSON.parse(localStorage.getItem(HIDE_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  function readShown() { try { var v = JSON.parse(localStorage.getItem(SHOW_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  function writeShown(a) { try { localStorage.setItem(SHOW_KEY, JSON.stringify(a)); } catch (e) { /* convenience only */ } }
   function writeHidden(a) { try { localStorage.setItem(HIDE_KEY, JSON.stringify(a)); } catch (e) { /* storage is a convenience only */ } }
 
   function chip(c) { return '<span class="cp-chip ' + esc(c.tone || '') + '">' + esc(c.t) + '</span>'; }
@@ -169,8 +229,12 @@
     if (t.rows && t.rows.length) h += '<div class="cp-rows">' + t.rows.map(function (r) { return '<div><span>' + esc(r[0]) + '</span><b class="' + esc(r[2] || '') + '">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>';
     return h + '</div>';
   }
-  function html(c, hidden) {
-    hidden = hidden || [];
+  function mirrorTileHtml(m) {
+    return '<div class="cp-tile cp-wide cp-mirror" data-tile="' + esc(m.id) + '" data-tab="' + esc(m.jump[0]) + '" data-target="' + esc(m.jump[1]) + '">' +
+      '<div class="cp-th"><span>' + esc(m.icon) + ' ' + esc(m.title) + '</span><span class="cp-go">›</span></div><div class="cp-mbody" data-m="' + esc(m.id) + '"></div></div>';
+  }
+  function html(c, hidden, shown) {
+    hidden = hidden || []; shown = shown || [];
     var d = c.decision;
     var top = '<div class="cp-dec ' + esc(d.tone) + '"><div class="cp-dw">' + esc(d.word) + '</div>' +
       (d.why.length ? '<div class="cp-dwhy">' + d.why.map(function (w) { return '<div>' + esc(w) + '</div>'; }).join('') + '</div>' : '') +
@@ -178,7 +242,8 @@
     var tiles = c.tiles.filter(function (t) { return hidden.indexOf(t.id) < 0; });
     var foot = '<div class="cp-foot">' + (c.foot.age === null ? '' : 'data ' + c.foot.age + 's purana · ') + (c.foot.connected ? 'feed jura hai' : 'feed toota hua') + (c.foot.health ? ' · ' + esc(c.foot.health) : '') +
       '<br>Sirf dekhne ke liye: signal, gate, limit ya trade par koi asar nahi. Tile dabao to poora section khulta hai.</div>';
-    return top + '<div class="cp-grid">' + tiles.map(tileHtml).join('') + '</div>' + foot;
+    var extras = MIRRORS.filter(function (m) { return shown.indexOf(m.id) >= 0; });
+    return top + '<div class="cp-grid">' + tiles.map(tileHtml).join('') + extras.map(mirrorTileHtml).join('') + '</div>' + foot;
   }
 
   function injectCss() {
@@ -187,7 +252,9 @@
     st.textContent = '#cp-root{padding:8px 10px 90px}' +
       '.cp-top{display:flex;justify-content:space-between;align-items:center;margin:2px 2px 8px}.cp-ttl{font-family:Orbitron,monospace;font-size:12px;letter-spacing:2px;color:var(--text)}' +
       '.cp-gear{background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--dim);border-radius:10px;padding:4px 10px;font-size:13px;cursor:pointer}' +
-      '.cp-pick{display:none;flex-wrap:wrap;gap:6px;margin:0 0 10px}.cp-pick.on{display:flex}.cp-pick label{font-size:12px;border:1px solid var(--border);border-radius:16px;padding:4px 10px;color:var(--dim);cursor:pointer}.cp-pick label.on{color:var(--text);border-color:var(--gold-line,var(--border));background:rgba(255,255,255,0.05)}.cp-pick input{display:none}' +
+      '.cp-pick{display:none;flex-wrap:wrap;gap:6px;margin:0 0 10px;max-height:52vh;overflow-y:auto;padding:2px}.cp-pick.on{display:flex}.cp-pick label{font-size:12px;border:1px solid var(--border);border-radius:16px;padding:4px 10px;color:var(--dim);cursor:pointer}.cp-pick label.on{color:var(--text);border-color:var(--gold-line,var(--border));background:rgba(255,255,255,0.05)}.cp-pick input{display:none}' +
+      '.cp-pg{flex-basis:100%;font-size:10.5px;letter-spacing:1.2px;color:var(--dim);margin:6px 2px 0}.cp-pb{background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text);border-radius:14px;padding:3px 10px;font-size:11.5px;cursor:pointer}' +
+      '.cp-mirror{padding:6px 8px 8px;align-self:start}.cp-mbody{pointer-events:none;overflow:hidden;max-height:620px}.cp-mbody>*{max-width:100%;margin-left:0!important;margin-right:0!important}.cp-mempty{font-size:12px;color:var(--dim);padding:6px 2px}' +
       '.cp-dec{position:sticky;top:0;z-index:5;border:1px solid var(--border);border-left-width:4px;border-radius:14px;padding:10px 12px;margin-bottom:10px;background:var(--bg2);backdrop-filter:blur(8px)}' +
       '.cp-dec.up{border-color:var(--green)}.cp-dec.dn{border-color:var(--red)}.cp-dec.warn{border-color:var(--amber)}.cp-dec.dim{border-color:var(--border)}' +
       '.cp-dw{font-family:Orbitron,monospace;font-weight:800;font-size:17px;letter-spacing:1.5px}.cp-dec.up .cp-dw{color:var(--green)}.cp-dec.dn .cp-dw{color:var(--red)}.cp-dec.warn .cp-dw{color:var(--amber)}.cp-dec.dim .cp-dw{color:var(--dim)}' +
@@ -228,14 +295,80 @@
   }
   function panelActive() { var p = typeof document !== 'undefined' ? document.getElementById('panel-cockpit') : null; return !!p && p.classList.contains('active'); }
 
+  // ── EXTRA tiles: snapshot of a card the app already draws. Ids are moved to data-cpid (a second element with the same id would
+  //    break the app's own getElementById updates), handlers are dropped, and the app's id-based CSS is re-pointed at data-cpid. ──
+  function resolveSrc(m) {
+    try {
+      if (m.src) return document.querySelector(m.src);
+      var c = document.querySelector(m.child); return c ? c.closest(m.up) : null;
+    } catch (e) { return null; }
+  }
+  function sanitize(root) {
+    var all = [root].concat([].slice.call(root.querySelectorAll('*')));
+    all.forEach(function (n) {
+      if (n.id) { n.setAttribute('data-cpid', n.id); n.removeAttribute('id'); }
+      [].slice.call(n.attributes).forEach(function (a) { var k = a.name.toLowerCase(); if (k.indexOf('on') === 0 || k === 'contenteditable' || k === 'tabindex' || k === 'name' || k === 'for') n.removeAttribute(a.name); });
+      var tg = n.tagName; if (tg === 'SCRIPT' || tg === 'IFRAME' || tg === 'OBJECT' || tg === 'EMBED') n.parentNode && n.parentNode.removeChild(n);
+      else if (tg === 'INPUT' || tg === 'BUTTON' || tg === 'SELECT' || tg === 'TEXTAREA') n.setAttribute('disabled', 'disabled');
+      else if (tg === 'A') n.removeAttribute('href');
+    });
+    return root;
+  }
+  var _cssDone = '';
+  function cloneCss(ids) {
+    // Re-point the app's own "#some-id ..." rules at [data-cpid="some-id"] so the snapshot looks like the original card.
+    try {
+      var key = ids.sort().join(','); if (key === _cssDone) return; _cssDone = key;
+      var want = {}; ids.forEach(function (i) { want[i] = 1; });
+      var out = [];
+      var take = function (rule, wrap) {
+        if (rule.type === 1 && rule.selectorText && rule.selectorText.indexOf('#') >= 0) {
+          var hit = false, sel = rule.selectorText.replace(/#([A-Za-z0-9_-]+)/g, function (m0, id) { if (want[id]) hit = true; return '[data-cpid="' + id + '"]'; });
+          if (hit) out.push(wrap ? wrap(sel + '{' + rule.style.cssText + '}') : sel + '{' + rule.style.cssText + '}');
+        } else if (rule.type === 4 && rule.cssRules) { [].slice.call(rule.cssRules).forEach(function (r) { take(r, function (t) { return '@media ' + rule.conditionText + '{' + t + '}'; }); }); }
+      };
+      [].slice.call(document.styleSheets).forEach(function (sh) { var rs; try { rs = sh.cssRules; } catch (e) { return; } [].slice.call(rs || []).forEach(function (r) { take(r, null); }); });
+      var st = document.getElementById('cp-clone-css'); if (!st) { st = document.createElement('style'); st.id = 'cp-clone-css'; document.head.appendChild(st); }
+      st.textContent = out.join('\n');
+    } catch (e) { /* styling only */ }
+  }
+  function fillMirrors(host) {
+    var bodies = [].slice.call(host.querySelectorAll('.cp-mbody')), ids = [];
+    var found = bodies.map(function (b) {
+      var m = null; MIRRORS.forEach(function (x) { if (x.id === b.getAttribute('data-m')) m = x; });
+      var el = m ? resolveSrc(m) : null; return { b: b, el: el };
+    });
+    found.forEach(function (f) { if (f.el) { if (f.el.id) ids.push(f.el.id); [].slice.call(f.el.querySelectorAll('[id]')).forEach(function (e) { ids.push(e.id); }); } });
+    if (ids.length) cloneCss(ids.filter(function (v, i, a) { return a.indexOf(v) === i; }));
+    found.forEach(function (f) {
+      var b = f.b; b.innerHTML = '';
+      if (!f.el) { b.innerHTML = '<div class="cp-mempty">Yeh card abhi page par nahi mila.</div>'; return; }
+      var own = ''; try { own = getComputedStyle(f.el).display; } catch (e) { }
+      var txt = String(f.el.textContent || '').replace(/\s+/g, '');
+      if (own === 'none' || !txt) { b.innerHTML = '<div class="cp-mempty">Abhi dikhane ko kuch nahi (app ne ise chhupa rakha hai ya data aana baaki hai).</div>'; return; }
+      var c = sanitize(f.el.cloneNode(true)); c.style.display = ''; b.appendChild(c);
+    });
+  }
+
+  function pickerHtml(tilesAll, hidden, shown) {
+    var h = '<div class="cp-pg">PAKKE TILES</div>' + tilesAll.map(function (t) { var on = hidden.indexOf(t.id) < 0; return '<label class="' + (on ? 'on' : '') + '"><input type="checkbox" data-pick="' + esc(t.id) + '"' + (on ? ' checked' : '') + '>' + esc(t.title) + '</label>'; }).join('');
+    var groups = []; MIRRORS.forEach(function (m) { if (groups.indexOf(m.g) < 0) groups.push(m.g); });
+    h += '<div class="cp-pg">EXTRA TILES — app ke baaki cards <button class="cp-pb" data-act="x-all">sab dikhao</button> <button class="cp-pb" data-act="x-none">sab chhupao</button> <button class="cp-pb" data-act="core-all">pakke sab dikhao</button></div>';
+    groups.forEach(function (g) {
+      h += '<div class="cp-pg">' + esc(g) + '</div>' + MIRRORS.filter(function (m) { return m.g === g; }).map(function (m) { var on = shown.indexOf(m.id) >= 0; return '<label class="' + (on ? 'on' : '') + '"><input type="checkbox" data-pickx="' + esc(m.id) + '"' + (on ? ' checked' : '') + '>' + esc(m.icon + ' ' + m.title) + '</label>'; }).join('');
+    });
+    return h;
+  }
   function draw() {
     try {
       var host = document.getElementById('cp-root'); if (!host || !_last) return;
       var c = compute(_last, ctxNow(_last)); _tilesAll = c.tiles.map(function (t) { return { id: t.id, title: t.icon + ' ' + t.title }; });
-      var hidden = readHidden();
-      var keep = host.querySelector('.cp-pick.on') ? true : false;
+      var hidden = readHidden(), shown = readShown().filter(function (id) { return MIRRORS.some(function (m) { return m.id === id; }); });
+      var pk = host.querySelector('.cp-pick'), keep = !!(pk && pk.classList.contains('on')), ps = pk ? pk.scrollTop : 0;
       host.innerHTML = '<div class="cp-top"><div class="cp-ttl">🎛️ COCKPIT</div><button class="cp-gear" data-gear="1" title="Tiles chuno">⚙ tiles</button></div>' +
-        '<div class="cp-pick' + (keep ? ' on' : '') + '">' + _tilesAll.map(function (t) { var on = hidden.indexOf(t.id) < 0; return '<label class="' + (on ? 'on' : '') + '"><input type="checkbox" data-pick="' + esc(t.id) + '"' + (on ? ' checked' : '') + '>' + esc(t.title) + '</label>'; }).join('') + '</div>' + html(c, hidden);
+        '<div class="cp-pick' + (keep ? ' on' : '') + '">' + pickerHtml(_tilesAll, hidden, shown) + '</div>' + html(c, hidden, shown);
+      var np = host.querySelector('.cp-pick'); if (np && ps) np.scrollTop = ps;
+      fillMirrors(host);
     } catch (e) { try { console.warn('[Cockpit]', e && e.message); } catch (_) { } }
   }
   function go(tab, id) {
@@ -253,11 +386,22 @@
       host.addEventListener('click', function (ev) {
         var t = ev.target; if (!t || !t.closest) return;
         if (t.closest('[data-gear]')) { var p = host.querySelector('.cp-pick'); if (p) p.classList.toggle('on'); return; }
-        var pk = t.closest('[data-pick]'); if (pk) return;
+        var act = t.closest('[data-act]');
+        if (act) {
+          var a = act.getAttribute('data-act');
+          if (a === 'x-all') writeShown(MIRRORS.map(function (m) { return m.id; }));
+          else if (a === 'x-none') writeShown([]);
+          else if (a === 'core-all') writeHidden([]);
+          draw(); return;
+        }
+        if (t.closest('.cp-pick')) return;
         var tile = t.closest('.cp-tile'); if (tile) go(tile.getAttribute('data-tab'), tile.getAttribute('data-target'));
       });
       host.addEventListener('change', function (ev) {
-        var t = ev.target; if (!t || !t.getAttribute || !t.getAttribute('data-pick')) return;
+        var t = ev.target; if (!t || !t.getAttribute) return;
+        var px = t.getAttribute('data-pickx');
+        if (px) { var sh = readShown().filter(function (x) { return x !== px; }); if (t.checked) sh.push(px); writeShown(sh); draw(); return; }
+        if (!t.getAttribute('data-pick')) return;
         var id = t.getAttribute('data-pick'), h = readHidden().filter(function (x) { return x !== id; });
         if (!t.checked) h.push(id);
         writeHidden(h); draw();
@@ -270,11 +414,12 @@
   function render(s) {
     _last = s;
     if (!panelActive()) return;
+    try { var pkEl = document.querySelector('#cp-root .cp-pick.on'); if (pkEl) return; } catch (e) { }   // picker open: leave the screen still while choosing
     var n = Date.now(); if (n - lastDraw < 900) return;   // state can arrive several times a second; the eye cannot tell
     lastDraw = n; draw();
   }
   if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount(); }
 
-  var api = { compute: compute, html: html, render: render, mount: mount };
+  var api = { compute: compute, html: html, render: render, mount: mount, MIRRORS: MIRRORS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Cockpit = api;
 })(typeof window !== 'undefined' ? window : this);
