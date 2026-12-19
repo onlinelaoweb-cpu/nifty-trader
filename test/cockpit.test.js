@@ -54,4 +54,14 @@ ok('html escapes hostile text and hides chosen tiles', () => {
   assert.ok(h.indexOf('<img') < 0 && h.indexOf('<script>') < 0);
   assert.ok(h.indexOf('data-tile="rsi"') < 0 && h.indexOf('data-tile="price"') > 0);
 });
+ok('dynamic levels tile: ladder, distances, live-vs-band hint, absent when unavailable', () => {
+  const dl = { available: true, h1: 25040, h2: 25080, h3: 25120, l1: 24960, l2: 24920, l3: 24880, dayHigh: 25050, dayLow: 24950, atr: 80, noTradeZone: true };
+  const t = compute(Object.assign({}, full, { dynamicLevels: dl }), {}).tiles.find(x => x.id === 'dyn');
+  assert.ok(t); assert.strictEqual(t.rows[0][0], 'H3'); assert.ok(t.rows[0][1].indexOf('+120') > 0); assert.ok(t.rows[4][1].indexOf('−') > 0 || t.rows[4][1].indexOf('-') > 0);
+  assert.ok(/range pocket/.test(t.sub));
+  const up = compute(Object.assign({}, full, { nifty: 25060, dynamicLevels: dl }), {}).tiles.find(x => x.id === 'dyn');
+  assert.ok(/H1 ke upar/.test(up.sub));
+  assert.ok(!compute(Object.assign({}, full, { dynamicLevels: { available: false } }), {}).tiles.some(x => x.id === 'dyn'));
+  assert.ok(!compute(Object.assign({}, full, { dynamicLevels: { available: true } }), {}).tiles.some(x => x.id === 'dyn'));
+});
 console.log('cockpit: ' + n + ' passed');

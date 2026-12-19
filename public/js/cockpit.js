@@ -126,6 +126,20 @@
       ['Support', sup === null ? '--' : sup + (cur !== null ? ' (−' + Math.round(cur - sup) + ')' : ''), 'up'],
       ['Day range', dl && dl.available ? (dl.noTradeZone ? 'H1–L1 ke andar' : 'edge / bahar') : '--', dl && dl.available && dl.noTradeZone ? 'warn' : '']], jump: { tab: 'dashboard', id: 'near-res' } });
 
+    // ── 12b. Dynamic levels (H1-H3 / L1-L3 = day high/low +/- 0.5/1.0/1.5 ATR), same numbers as Insights ──
+    if (dl && dl.available && num(dl.h1) !== null && num(dl.l1) !== null) {
+      var ladder = [['H3', dl.h3, 'dn'], ['H2', dl.h2, 'dn'], ['H1', dl.h1, 'dn']];
+      var dist = function (lv) { return cur === null ? '' : ' · ' + (lv - cur >= 0 ? '+' : '−') + Math.abs(Math.round(lv - cur)) + ' pt'; };
+      var drows = ladder.map(function (r) { return [r[0], String(r[1]) + dist(r[1]), r[2]]; });
+      drows.push(['NIFTY', cur === null ? '--' : f(cur, 1), 'warn']);
+      [['L1', dl.l1], ['L2', dl.l2], ['L3', dl.l3]].forEach(function (r) { drows.push([r[0], String(r[1]) + dist(r[1]), 'up']); });
+      var atr = num(dl.atr), liveUp = cur !== null && cur > dl.h1, liveDn = cur !== null && cur < dl.l1;
+      var dsub = (closed ? 'aakhri reading · ' : '') + (liveUp || dl.aboveH1 ? 'H1 ke upar: candle CLOSE upar rahe tabhi breakout' : liveDn || dl.belowL1 ? 'L1 ke neeche: candle CLOSE neeche rahe tabhi breakdown' : dl.noTradeZone ? 'H1–L1 range pocket: false-breakout risk' : 'range ke kinare (edge zone)');
+      drows.push(['Day H / L', f(dl.dayHigh, 0) + ' / ' + f(dl.dayLow, 0), '']);
+      drows.push(['ATR(14)', atr === null ? '--' : f(atr, 1), '']);
+      tiles.push({ id: 'dyn', icon: '📏', title: 'DYNAMIC LEVELS', wide: true, rows: drows, sub: dsub, tone: liveUp || dl.aboveH1 ? 'up' : liveDn || dl.belowL1 ? 'dn' : dl.noTradeZone ? 'warn' : '', jump: { tab: 'insights', id: 'ins-dynlevels-wrap' } });
+    }
+
     // ── 13. Early momentum ──
     var e = s.earlyMom;
     if (e && typeof e === 'object') {
